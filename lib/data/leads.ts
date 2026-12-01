@@ -66,18 +66,26 @@ export interface LeadListRow {
 
 // Lista paginada no banco: só leads com contato (nome, telefone ou e-mail),
 // do mais recente para o mais antigo, com o total exato para a paginação.
-export async function listLeadsPage(orgId: string, page = 1, pageSize = LEADS_PAGE_SIZE): Promise<{ rows: LeadListRow[]; total: number }> {
+// range: período opcional [from, to) em ISO UTC (filtro Hoje / Semana / Mês…).
+export async function listLeadsPage(
+  orgId: string, page = 1, pageSize = LEADS_PAGE_SIZE, range: { from: string | null; to: string | null } = { from: null, to: null },
+): Promise<{ rows: LeadListRow[]; total: number }> {
   const p = Math.max(1, Math.floor(page));
   if (!isSupabaseConfigured) {
-    const all = DEMO_LEADS.filter((l) => l.name || l.phone || l.email);
+    const all = DEMO_LEADS.filter((l) => (l.name || l.phone || l.email)
+      && (!range.from || Date.parse(l.created_at) >= Date.parse(range.from))
+      && (!range.to || Date.parse(l.created_at) < Date.parse(range.to)));
     return { rows: all.slice((p - 1) * pageSize, p * pageSize), total: all.length };
   }
   const supabase = await createClient();
-  const { data, count } = await supabase
+  let query = supabase
     .from("lead_sessions")
     .select("id, name, phone, email, procedure, score, status, created_at", { count: "exact" })
     .eq("organization_id", orgId)
-    .or("name.not.is.null,phone.not.is.null,email.not.is.null")
+    .or("name.not.is.null,phone.not.is.null,email.not.is.null");
+  if (range.from) query = query.gte("created_at", range.from);
+  if (range.to) query = query.lt("created_at", range.to);
+  const { data, count } = await query
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .range((p - 1) * pageSize, p * pageSize - 1);

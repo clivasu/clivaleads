@@ -34,7 +34,7 @@ function fmt(d: string) {
   return new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-export function LeadsTable({ leads }: { leads: LeadRow[] }) {
+export function LeadsTable({ leads, emptyText }: { leads: LeadRow[]; emptyText?: string }) {
   const [rows, setRows] = useState<LeadRow[]>(leads);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [editing, setEditing] = useState<LeadRow | null>(null);
@@ -161,7 +161,7 @@ export function LeadsTable({ leads }: { leads: LeadRow[] }) {
           {rows.length === 0 && (
             <tr>
               <td colSpan={7} className="px-5 py-10 text-center text-slate-400">
-                Nenhum lead com contato ainda. Quando alguém preencher nome, e-mail ou telefone no funil, aparece aqui.
+                {emptyText ?? "Nenhum lead com contato ainda. Quando alguém preencher nome, e-mail ou telefone no funil, aparece aqui."}
               </td>
             </tr>
           )}

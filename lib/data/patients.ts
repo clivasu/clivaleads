@@ -1,14 +1,10 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
-import { cleanAnamnesis, healthAlerts, onlyDigits, type Anamnesis } from "@/lib/patients";
+import { cleanAnamnesis, healthAlerts, type Anamnesis } from "@/lib/patients";
+import type { ApptLite, PatientBase } from "@/lib/patient-insights";
 
 // Fichas de pacientes (schedule_patients + 0019). RLS: membros da clínica.
-
-export interface PatientRow {
-  id: string; name: string; phone: string | null; cpf: string | null; birth_date: string | null;
-  created_at: string; alerts: string[]; visits: number; last_visit: string | null; next_visit: string | null;
-}
 
 export interface PatientRecord {
   id: string; name: string; phone: string | null; cpf: string | null; rg: string | null; birth_date: string | null;
@@ -35,52 +31,6 @@ export interface PatientChartData {
 }
 
 export const PATIENTS_PAGE = 30;
-
-export async function listPatients(orgId: string, q = "", page = 1): Promise<{ rows: PatientRow[]; total: number }> {
-  if (!isSupabaseConfigured) return { rows: [], total: 0 };
-  const supabase = await createClient();
-  const p = Math.max(1, page);
-  let query = supabase.from("schedule_patients").select("*", { count: "exact" }).eq("organization_id", orgId);
-  const term = q.trim().slice(0, 80);
-  if (term) {
-    const digits = onlyDigits(term);
-    const safe = term.replace(/[%_,()]/g, " ");
-    query = digits.length >= 3
-      ? query.or(`name.ilike.%${safe}%,phone.ilike.%${digits}%,cpf.ilike.%${digits}%`)
-      : query.ilike("name", `%${safe}%`);
-  }
-  let { data, count, error } = await query.order("name").range((p - 1) * PATIENTS_PAGE, p * PATIENTS_PAGE - 1);
-  // Banco sem a 0019 (sem coluna cpf): busca só por nome/telefone.
-  if (error && term) {
-    ({ data, count, error } = await supabase.from("schedule_patients").select("*", { count: "exact" }).eq("organization_id", orgId)
-      .ilike("name", `%${term.replace(/[%_,()]/g, " ")}%`).order("name").range((p - 1) * PATIENTS_PAGE, p * PATIENTS_PAGE - 1));
-  }
-  const pats = (data ?? []) as Record<string, unknown>[];
-  const ids = pats.map((x) => x.id as string);
-  const stats = new Map<string, { visits: number; last: string | null; next: string | null }>();
-  if (ids.length) {
-    const { data: ap } = await supabase.from("schedule_appointments").select("patient_id, starts_at, status")
-      .eq("organization_id", orgId).in("patient_id", ids).neq("status", "cancelled").order("starts_at").limit(5000);
-    const now = new Date().toISOString();
-    for (const a of ap ?? []) {
-      const s = stats.get(a.patient_id as string) ?? { visits: 0, last: null, next: null };
-      if ((a.starts_at as string) < now) { if (a.status === "done") s.visits++; s.last = a.starts_at as string; }
-      else if (!s.next) s.next = a.starts_at as string;
-      stats.set(a.patient_id as string, s);
-    }
-  }
-  return {
-    total: count ?? 0,
-    rows: pats.map((x) => {
-      const s = stats.get(x.id as string);
-      return {
-        id: x.id as string, name: x.name as string, phone: (x.phone as string) ?? null, cpf: (x.cpf as string) ?? null,
-        birth_date: (x.birth_date as string) ?? null, created_at: x.created_at as string,
-        alerts: healthAlerts(cleanAnamnesis(x.anamnesis)), visits: s?.visits ?? 0, last_visit: s?.last ?? null, next_visit: s?.next ?? null,
-      };
-    }),
-  };
-}
 
 export async function getPatientChart(orgId: string, id: string): Promise<PatientChartData | null> {
   if (!isSupabaseConfigured || !/^[0-9a-f-]{36}$/i.test(id)) return null;
@@ -130,4 +80,87 @@ export async function getPatientChart(orgId: string, id: string): Promise<Patien
   } : null;
 
   return { record, visits, lead, extended: "anamnesis" in r };
+}
+
+// ── Lista com indicadores (filtros de Pacientes) ─────────────────────────────
+// Lê todos os pacientes e horários da clínica em blocos de 1.000 (limite do
+// PostgREST) e calcula os indicadores em memória. Cobre clínicas de até
+// ~20 mil pacientes / 60 mil horários; acima disso a lista avisa que cortou.
+const CHUNK = 1000;
+const MAX_PATIENTS = 20_000;
+const MAX_APPTS = 60_000;
+
+async function readAll<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>, cap: number,
+): Promise<{ rows: T[]; truncated: boolean; error: boolean }> {
+  const rows: T[] = [];
+  for (let from = 0; from < cap; from += CHUNK) {
+    const { data, error } = await fetchPage(from, from + CHUNK - 1);
+    if (error) return { rows, truncated: false, error: true };
+    rows.push(...(data ?? []));
+    if ((data?.length ?? 0) < CHUNK) return { rows, truncated: false, error: false };
+  }
+  return { rows, truncated: true, error: false };
+}
+
+export interface PatientInsightsResult {
+  patients: PatientBase[];
+  appts: ApptLite[];
+  truncated: boolean;
+  demo: boolean;
+}
+
+export async function loadPatientInsights(orgId: string): Promise<PatientInsightsResult> {
+  if (!isSupabaseConfigured) return { ...demoPatientInsights(), truncated: false, demo: true };
+  const supabase = await createClient();
+  const [pats, aps, { data: procs }] = await Promise.all([
+    readAll<Record<string, unknown>>((a, b) => supabase.from("schedule_patients").select("*").eq("organization_id", orgId).order("id").range(a, b), MAX_PATIENTS),
+    readAll<Record<string, unknown>>((a, b) => supabase.from("schedule_appointments").select("id, patient_id, starts_at, status, procedure_name")
+      .eq("organization_id", orgId).not("patient_id", "is", null).order("id").range(a, b), MAX_APPTS),
+    supabase.from("schedule_procedures").select("*").eq("organization_id", orgId),
+  ]);
+  const price = new Map((procs ?? []).map((x) => [String(x.name).toLowerCase(), (x as { price_cents?: number | null }).price_cents ?? null]));
+  const patients: PatientBase[] = pats.rows.map((x) => ({
+    id: x.id as string, name: (x.name as string) ?? "", phone: (x.phone as string) ?? null, cpf: (x.cpf as string) ?? null,
+    email: (x.email as string) ?? null, birth_date: (x.birth_date as string) ?? null, created_at: x.created_at as string,
+    source: (x.source as string) ?? null, alerts: healthAlerts(cleanAnamnesis(x.anamnesis)),
+  }));
+  const appts: ApptLite[] = aps.rows.map((a) => ({
+    patient_id: a.patient_id as string, starts_at: a.starts_at as string, status: a.status as string,
+    procedure_name: (a.procedure_name as string) ?? "", price_cents: price.get(String(a.procedure_name ?? "").toLowerCase()) ?? null,
+  }));
+  return { patients, appts, truncated: pats.truncated || aps.truncated, demo: false };
+}
+
+// Dados de exemplo para o modo demonstração (sem Supabase): históricos variados.
+function demoPatientInsights(): { patients: PatientBase[]; appts: ApptLite[] } {
+  const now = Date.now();
+  const at = (days: number, hour = 13) => new Date(Math.floor((now + days * 86_400_000) / 86_400_000) * 86_400_000 + hour * 3_600_000).toISOString();
+  const base = (id: string, name: string, phone: string, createdDays: number, source: string | null = null): PatientBase => ({
+    id, name, phone, cpf: null, email: null, birth_date: null, created_at: at(createdDays), source, alerts: [],
+  });
+  const patients = [
+    base("demo-p1", "Alane Sousa", "11957941289", -400, "Funil"),
+    base("demo-p2", "Aline Campos Lima", "61986740517", -300),
+    base("demo-p3", "Aline Gomes Siqueira", "61988959708", -200, "Instagram"),
+    base("demo-p4", "Aline Leal Martins", "61989754437", -20, "Funil"),
+    base("demo-p5", "Aline Oliveira Castro", "61984062054", -250),
+    base("demo-p6", "Amanda Costa Araújo", "61989191423", -60),
+    base("demo-p7", "Amanda Fontes Farias", "61983908307", -500, "Indicação"),
+    base("demo-p8", "Ana Castro Cardoso", "61987015619", -180),
+  ];
+  const A = (patient_id: string, days: number, status: string, procedure_name: string, price = 35000): ApptLite =>
+    ({ patient_id, starts_at: at(days), status, procedure_name, price_cents: price });
+  const appts: ApptLite[] = [
+    A("demo-p1", -380, "done", "Botox"), A("demo-p1", -200, "done", "Botox"), A("demo-p1", -120, "done", "Preenchimento", 120000),
+    A("demo-p1", -45, "done", "Botox"), A("demo-p1", -44, "done", "Retorno", 0), A("demo-p1", 6, "confirmed", "Botox"),
+    A("demo-p2", -260, "done", "Limpeza de pele", 18000), A("demo-p2", -190, "done", "Limpeza de pele", 18000), A("demo-p2", -150, "done", "Peeling", 25000),
+    A("demo-p3", -95, "done", "Bioestimulador", 150000), A("demo-p3", -30, "cancelled", "Bioestimulador", 150000),
+    A("demo-p4", -5, "registered", "Avaliação", 0),
+    A("demo-p5", -210, "done", "Avaliação", 0), A("demo-p5", -12, "done", "Skinbooster", 90000),
+    A("demo-p7", -480, "done", "Harmonização", 300000), A("demo-p7", -300, "done", "Botox"), A("demo-p7", -100, "done", "Botox"),
+    A("demo-p7", -40, "done", "Botox"), A("demo-p7", -10, "done", "Preenchimento", 120000),
+    A("demo-p8", -175, "done", "Limpeza de pele", 18000),
+  ];
+  return { patients, appts };
 }
