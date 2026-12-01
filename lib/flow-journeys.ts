@@ -1,13 +1,14 @@
 import type { FlowStep } from "@/lib/types";
-import { lastMainIndex } from "@/lib/flow-logic";
+import { endsWell, leadOutcome, simulatePath, type ReportLead } from "@/lib/flow-report";
 
 // Formato mínimo de lead usado para reconstruir a jornada no fluxo.
 export interface JourneyLead {
   id: string;
   name?: string | null;
+  has_contact?: boolean;
   whatsapp_clicked?: boolean;
   status?: string;
-  answers?: { question_title: string }[];
+  answers?: { question_title: string; answer_label?: string; answer_value?: string }[];
 }
 
 export interface LeadJourney {
@@ -15,13 +16,13 @@ export interface LeadJourney {
   name: string;
   path: number[];     // índices de etapa percorridos, em ordem (0..stop)
   stop: number;       // índice da etapa onde parou
-  completed: boolean; // chegou ao fim (clicou no WhatsApp / converteu)
+  completed: boolean; // terminou num final (material, agendamento, WhatsApp, fim do funil)
 }
 
 export interface StepJourneyStat {
   reached: number;                       // quantos chegaram nesta etapa
   exits: { id: string; name: string }[]; // quem parou aqui (sem completar)
-  completed: { id: string; name: string }[]; // quem completou o funil aqui (etapa final)
+  completed: { id: string; name: string }[]; // quem terminou o funil aqui
   dropPct: number;
   returns: number;
   time: number;
@@ -35,56 +36,33 @@ export interface FlowMetrics {
   worstExit: { i: number; exit: number; dropPct: number } | null;
 }
 
-const COMPLETED_STATUS = new Set(["whatsapp", "scheduled", "converted"]);
-
 function firstName(name?: string | null): string {
   const t = (name ?? "").trim();
   if (!t) return "Anônimo";
   return t.split(/\s+/)[0];
 }
 
-// Índices das etapas que são perguntas (question / multi_choice) com título.
-function questionSteps(steps: FlowStep[]): { i: number; title: string }[] {
-  return steps
-    .map((s, i) => ({ i, title: (s.config?.title ?? "").trim().toLowerCase() }))
-    .filter((s) => ["question", "multi_choice", "open_answer", "rating"].includes(steps[s.i].type) && s.title.length > 0);
+function toReportLead(l: JourneyLead): ReportLead {
+  return {
+    id: l.id, session_id: null, name: l.name ?? null,
+    // Só importa se deixou contato (o mapa não precisa dos dados em si).
+    phone: l.has_contact ? "contato" : null, email: null, procedure: null, created_at: "", score: 0,
+    status: l.status ?? "new", whatsapp_clicked: Boolean(l.whatsapp_clicked), appointment: null,
+    answers: (l.answers ?? []).map((a) => ({ question_title: a.question_title, answer_label: a.answer_label ?? "", answer_value: a.answer_value ?? "", score: 0 })),
+  };
 }
 
-// Reconstrói a jornada de cada lead a partir das respostas capturadas.
+// Jornada de cada lead seguindo a lógica do funil: a opção escolhida leva à
+// etapa de destino (ramificações), o material grátis é um final e não saída.
+// Mesma regra do relatório em PDF (lib/flow-report.ts).
 export function buildJourneys(steps: FlowStep[], leads: JourneyLead[]): LeadJourney[] {
   if (steps.length === 0) return [];
-  // Fim do caminho principal (finais alternativos ficam de fora).
-  const lastIdx = lastMainIndex(steps);
-  const exitIdx = steps.findIndex((s) => s.type === "exit");
-  const qSteps = questionSteps(steps);
-
   return leads.map((lead) => {
-    const answered = new Set((lead.answers ?? []).map((a) => a.question_title.trim().toLowerCase()));
-    // Última pergunta respondida → até onde o lead avançou.
-    let lastAnswered = -1;
-    for (const q of qSteps) if (answered.has(q.title)) lastAnswered = Math.max(lastAnswered, q.i);
-
-    const completed = Boolean(lead.whatsapp_clicked) || COMPLETED_STATUS.has(lead.status ?? "");
-
-    // Desqualificado pela lógica: sai do caminho e termina no final "sem interesse".
-    if (!completed && lead.status === "lost" && exitIdx >= 0) {
-      const upTo = Math.max(0, lastAnswered);
-      const path = [...Array.from({ length: upTo + 1 }, (_, k) => k).filter((k) => k !== exitIdx), exitIdx];
-      return { id: lead.id, name: firstName(lead.name), path, stop: exitIdx, completed: false };
-    }
-
-    let stop: number;
-    if (completed) {
-      stop = lastIdx;
-    } else if (lastAnswered >= 0) {
-      // Parou na etapa logo após a última resposta (onde deixou de responder).
-      stop = Math.min(lastAnswered + 1, lastIdx);
-    } else {
-      stop = 0; // iniciou e não respondeu nada
-    }
-
-    const path = Array.from({ length: stop + 1 }, (_, k) => k).filter((k) => !(steps[k]?.type === "exit"));
-    return { id: lead.id, name: firstName(lead.name), path, stop, completed };
+    const rl = toReportLead(lead);
+    const path = simulatePath(steps, rl);
+    const stop = path[path.length - 1] ?? 0;
+    const outcome = leadOutcome(steps, rl, path);
+    return { id: lead.id, name: firstName(lead.name), path, stop, completed: endsWell(steps, stop, outcome) };
   });
 }
 
