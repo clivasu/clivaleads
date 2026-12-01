@@ -440,6 +440,7 @@ export function BuilderClient({ flow, leads = [], privateSettings, bookingOption
           <FlowCanvas
             steps={steps}
             leads={leads}
+            flowId={flow.id}
             selectedId={selectedId}
             positions={positions}
             onSelect={setSelectedId}

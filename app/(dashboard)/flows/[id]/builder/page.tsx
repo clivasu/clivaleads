@@ -24,7 +24,9 @@ export default async function BuilderPage({
     name: l.name,
     whatsapp_clicked: l.whatsapp_clicked,
     status: l.status,
-    answers: l.answers?.map((a) => ({ question_title: a.question_title })),
+    has_contact: Boolean(l.name || l.phone || l.email),
+    // Rótulo e valor da resposta: o mapa segue a opção escolhida (ramificações).
+    answers: l.answers?.map((a) => ({ question_title: a.question_title, answer_label: a.answer_label, answer_value: a.answer_value })),
   }));
 
   return (

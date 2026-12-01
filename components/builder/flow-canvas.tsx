@@ -7,6 +7,7 @@ import { blockLabel } from "@/lib/block-catalog";
 import { computeFlowMetrics, type JourneyLead, buildJourneys } from "@/lib/flow-journeys";
 import { GOTO_EXIT, resolveGoto } from "@/lib/flow-logic";
 import { cn } from "@/lib/utils";
+import { ReportButton } from "@/components/builder/report-button";
 
 
 const NODE_W = 210;
@@ -109,9 +110,10 @@ function phaseAt(b: AnimBall, local: number):
 }
 
 export function FlowCanvas({
-  steps, leads = [], selectedId, positions, onSelect, onEdit, onAddStep, onMoveNode, onResetLayout, onSetBranch,
+  steps, leads = [], selectedId, positions, onSelect, onEdit, onAddStep, onMoveNode, onResetLayout, onSetBranch, flowId,
 }: {
   steps: FlowStep[];
+  flowId?: string;
   leads?: JourneyLead[];
   selectedId: string;
   positions: Record<string, XY>;
@@ -286,9 +288,10 @@ export function FlowCanvas({
           {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
           {playing ? "Pausar simulação" : "Simular leads"}
         </button>
+        {flowId && <ReportButton flowId={flowId} />}
       </div>
 
-      <div className="pointer-events-none absolute right-4 top-4 z-20 rounded-lg bg-white/90 px-3 py-1.5 text-xs text-slate-500 shadow-sm">
+      <div className="pointer-events-none absolute right-4 top-4 z-20 hidden rounded-lg bg-white/90 px-3 py-1.5 text-xs text-slate-500 shadow-sm 2xl:block">
         Arraste os nós • puxe a bolinha de uma opção até outra etapa para ramificar
       </div>
 
