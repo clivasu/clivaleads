@@ -1,26 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Pause, Play } from "lucide-react";
 import * as A from "@/lib/actions/sales";
-import { FUNNEL_TEMPLATES, RULE_META } from "@/lib/sales/config";
+import { ALL_TEMPLATES, RULE_META, bridgePlan } from "@/lib/sales/config";
 import { buildModel, dayOfYmd, metrics, period, stepOf, ymdOf, type Ev, type Model, type PeriodKey } from "@/lib/sales/engine";
 import type { OfferKind, SalesData, SalesFunnel } from "@/lib/sales/types";
 import { Board, hudText, type BoardHandle, type Hop } from "./board";
-import { Dashboard } from "./dashboard";
-import { Deck } from "./deck";
+import { Dashboard, DashboardStrip } from "./dashboard";
 import { FollowupQueue, RulesList } from "./followup-queue";
 import { FunnelEditor, FunnelOnboarding } from "./funnel-editor";
 import { Inspector, Panel, type SalesApi } from "./inspector";
 import { layout } from "./layout";
 
-type Tab = "quadro" | "painel" | "followup" | "apresentacao";
+// O painel fica em cima do quadro. A apresentação do mês está guardada (deck.tsx) e volta depois.
+type Tab = "quadro" | "followup";
 const TABS: { k: Tab; label: string }[] = [
   { k: "quadro", label: "Quadro" },
-  { k: "painel", label: "Painel" },
   { k: "followup", label: "Follow-up" },
-  { k: "apresentacao", label: "Apresentação" },
 ];
 const PERIODS: { k: PeriodKey; label: string }[] = [
   { k: "hoje", label: "Hoje" },
@@ -62,7 +61,11 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
 
   const [tab, setTabState] = useState<Tab>("quadro");
   useEffect(() => {
-    const read = () => { const h = location.hash.slice(1) as Tab; if (TABS.some((t) => t.k === h)) setTabState(h); };
+    const read = () => {
+      const h = location.hash.slice(1);
+      if (TABS.some((t) => t.k === h)) setTabState(h as Tab);
+      else if (h === "painel" || h === "apresentacao") setTabState("quadro"); // links antigos
+    };
     read();
     addEventListener("hashchange", read);
     return () => removeEventListener("hashchange", read);
@@ -82,7 +85,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
     return period(pk, model.today, ok ? [a, b + 1] : undefined);
   }, [pk, custom, model.today]);
   const m = useMemo(() => metrics(model, p.from, p.to), [model, p.from, p.to]);
-  const pv = useMemo(() => (tab === "painel" && p.prev ? metrics(model, p.prev[0], p.prev[1]) : null), [tab, model, p.prev]);
+  const pv = useMemo(() => (tab === "quadro" && p.prev ? metrics(model, p.prev[0], p.prev[1]) : null), [tab, model, p.prev]);
   const mToday = useMemo(() => metrics(model, model.today, model.today + 1), [model]);
 
   const nodes = useMemo(() => layout(model).nodes, [model]);
@@ -143,10 +146,10 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
 
   const applyTemplates = async (keys: string[]) => {
     if (!local) return run(A.createTemplateFunnels(keys));
-    const picked = FUNNEL_TEMPLATES.filter((t) => keys.includes(t.key));
+    const picked = ALL_TEMPLATES.filter((t) => keys.includes(t.key)), br = bridgePlan(picked.map((t) => t.key));
     setData((d) => ({
       ...d,
-      funnels: picked.map((t, i) => ({ ...t.f, id: `local-${t.key}`, position: i, active: true, bridgeTo: t.f.bridgeKey && keys.includes(t.f.bridgeKey) ? `local-${t.f.bridgeKey}` : null })),
+      funnels: picked.map((t, i) => ({ ...t.f, id: `local-${t.key}`, position: i, active: true, bridgeTo: br[t.key] ? `local-${br[t.key]}` : null })),
     }));
     return null;
   };
@@ -154,6 +157,26 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
   /* ------------------------------ ao vivo ------------------------------ */
   const board = useRef<BoardHandle>(null);
   const [live, setLive] = useState(true);
+
+  // Tela cheia: painel compacto em cima e o quadro inteiro enquadrado embaixo.
+  const [full, setFull] = useState(false);
+  const fullWas = useRef(full);
+  useEffect(() => {
+    if (fullWas.current === full) return; // na abertura, o quadro mostra a primeira faixa
+    fullWas.current = full;
+    const t = requestAnimationFrame(() => requestAnimationFrame(() => board.current?.fit()));
+    if (!full) return () => cancelAnimationFrame(t);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { cancelAnimationFrame(t); document.body.style.overflow = prev; };
+  }, [full]);
+  // Esc sai da tela cheia (quando nenhum painel ou editor está aberto: o Esc fecha ele primeiro).
+  const blocking = !!(sel || rulesOpen || editor);
+  useEffect(() => {
+    if (!full || blocking) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, [full, blocking]);
   const busy = !!(sel || rulesOpen || editor);
   // Atualiza do servidor a cada 30 s (pausa com painel aberto para não apagar o que está sendo editado).
   useEffect(() => {
@@ -197,6 +220,29 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
   /* ------------------------------- tela ------------------------------- */
   const noFunnels = !model.funnels.length;
 
+  const boardBlock = (
+    <div className={full ? "fixed inset-0 z-[55] flex flex-col gap-3 bg-slate-100 p-3" : "relative"}
+      role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? "Ecossistema em tela cheia" : undefined}
+    >
+      {full && <DashboardStrip model={model} m={m} pv={pv} p={p} compact />}
+      <div className={full ? "relative min-h-0 flex-1" : "relative"}>
+        <Board ref={board} model={model} m={m} periodLabel={p.lab} storageKey={storageKey} selected={sel} live={live} hud={hudText(mToday)}
+          canEdit={data.canEdit} onOpen={(id) => { setSel(id); if (id) setRulesOpen(false); }} onRules={() => { setSel(null); setRulesOpen(true); }}
+          onNewFunnel={() => setEditor({ funnel: null })} height={full ? "100%" : "max(520px, calc(100dvh - 300px))"}
+          expanded={full} onExpand={() => setFull((v) => !v)} />
+        {node && (
+          <Inspector node={node} model={model} m={m} periodLabel={p.lab} canEdit={data.canEdit || local} api={api} onClose={() => setSel(null)}
+            onEditFunnel={(id) => setEditor({ funnel: data.funnels.find((f) => f.id === id) ?? null })} />
+        )}
+        {rulesOpen && (
+          <Panel title={<><b className="text-lg text-slate-900">Regras de follow-up</b><p className="text-sm text-slate-500">8 regras que trabalham sozinhas</p></>} onClose={() => setRulesOpen(false)} wide>
+            <RulesList model={model} m={m} canEdit={data.canEdit || local} api={api} />
+          </Panel>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-4">
       {!data.available && (
@@ -214,7 +260,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
             </button>
           ))}
         </div>
-        {(tab === "quadro" || tab === "painel") && !noFunnels && (
+        {tab === "quadro" && !noFunnels && (
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex flex-wrap gap-1" role="group" aria-label="Período">
               {PERIODS.map((x) => (
@@ -229,12 +275,10 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
                 <input type="date" aria-label="Até" value={custom[1]} min={custom[0]} max={ymdOf(model.today)} onChange={(e) => setCustom([custom[0], e.target.value])} className="rounded-lg border border-slate-200 px-2 py-1.5" />
               </div>
             )}
-            {tab === "quadro" && (
-              <button type="button" onClick={() => setLive((v) => !v)} aria-pressed={live}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">
-                {live ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}{live ? "Pausar ao vivo" : "Ao vivo"}
-              </button>
-            )}
+            <button type="button" onClick={() => setLive((v) => !v)} aria-pressed={live}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">
+              {live ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}{live ? "Pausar ao vivo" : "Ao vivo"}
+            </button>
           </div>
         )}
       </div>
@@ -242,39 +286,27 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
       {noFunnels && tab !== "followup" ? (
         <FunnelOnboarding canEdit={data.canEdit || local} onTemplates={applyTemplates} onBlank={() => setEditor({ funnel: null })} />
       ) : tab === "quadro" ? (
-        <div className="relative">
-          <Board ref={board} model={model} m={m} periodLabel={p.lab} storageKey={storageKey} selected={sel} live={live} hud={hudText(mToday)}
-            canEdit={data.canEdit} onOpen={(id) => { setSel(id); if (id) setRulesOpen(false); }} onRules={() => { setSel(null); setRulesOpen(true); }}
-            onNewFunnel={() => setEditor({ funnel: null })} height="max(520px, calc(100dvh - 300px))" />
-          {node && (
-            <Inspector node={node} model={model} m={m} periodLabel={p.lab} canEdit={data.canEdit || local} api={api} onClose={() => setSel(null)}
-              onEditFunnel={(id) => setEditor({ funnel: data.funnels.find((f) => f.id === id) ?? null })} />
-          )}
-          {rulesOpen && (
-            <Panel title={<><b className="text-lg text-slate-900">Regras de follow-up</b><p className="text-sm text-slate-500">8 regras que trabalham sozinhas</p></>} onClose={() => setRulesOpen(false)} wide>
-              <RulesList model={model} m={m} canEdit={data.canEdit || local} api={api} />
-            </Panel>
-          )}
-        </div>
-      ) : tab === "painel" ? (
-        <Dashboard model={model} m={m} pv={pv} p={p} onDeck={() => setTab("apresentacao")} onBoard={() => setTab("quadro")} />
-      ) : tab === "followup" ? (
+        <>
+          {!full && <DashboardStrip model={model} m={m} pv={pv} p={p} />}
+          {full ? createPortal(boardBlock, document.body) : boardBlock}
+          <Dashboard model={model} m={m} p={p} />
+        </>
+      ) : (
         <>
           <FollowupQueue model={model} api={api} demo={local} onRules={() => { setTab("quadro"); setRulesOpen(true); }} />
           <OffRules model={model} />
         </>
-      ) : (
-        <Deck model={model} orgName={data.orgName} demo={local} />
       )}
 
-      {editor && (
+      {editor && createPortal(
         <FunnelEditor funnel={editor.funnel} funnels={model.funnels} procedures={data.procedures}
           onSave={async (f) => { const e = await api.saveFunnel(f); if (!e) say(f.id ? "Funil salvo" : "Funil criado"); return e; }}
           onDelete={editor.funnel ? async (id) => { const e = await api.deleteFunnel(id); if (!e) { setSel(null); say("Funil excluído"); } return e; } : undefined}
-          onClose={() => setEditor(null)} />
+          onClose={() => setEditor(null)} />,
+        document.body,
       )}
 
-      {toast && <div role="status" className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg md:bottom-6">{toast}</div>}
+      {toast && createPortal(<div role="status" className="fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg md:bottom-6">{toast}</div>, document.body)}
     </div>
   );
 }

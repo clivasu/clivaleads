@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { LayoutGrid, Maximize2, Minus, Plus, SlidersHorizontal, Undo2 } from "lucide-react";
+import { LayoutGrid, Maximize2, Minimize2, Minus, Plus, SlidersHorizontal, Undo2 } from "lucide-react";
 import { PLAN_COLOR, initials } from "@/lib/sales/config";
 import { brl, nodeStat, num, type Metrics, type Model } from "@/lib/sales/engine";
 import { CARD_TYPE, CardBody, cardTitle } from "./cards";
@@ -12,7 +12,7 @@ import s from "./sales.module.css";
 // e pacientes andando pelas linhas quando algo acontece hoje.
 
 export type Hop = [string, string];
-export interface BoardHandle { animate: (hops: Hop[], name: string, color: string) => void }
+export interface BoardHandle { animate: (hops: Hop[], name: string, color: string) => void; fit: () => void }
 
 const EDGE_CLASS: Record<BoardEdge["k"], string> = { flow: s.eFlow, bridge0: s.eFlow, yes: s.eYes, no: s.eNo, reheat: s.eReheat, loop: s.eLoop, bridge: s.eBridge, plan: s.ePlan };
 const MARK: Record<string, string> = { flow: "#94a3b8", yes: "#059669", no: "#e11d48", ora: "#ea580c", loop: "#0d9488", plan: PLAN_COLOR };
@@ -32,10 +32,12 @@ interface Props {
   onRules: () => void;
   onNewFunnel: () => void;
   height: string;
+  expanded: boolean;
+  onExpand: () => void;
 }
 
 export const Board = forwardRef<BoardHandle, Props>(function Board(
-  { model, m, periodLabel, storageKey, selected, live, hud, canEdit, onOpen, onRules, onNewFunnel, height }, ref,
+  { model, m, periodLabel, storageKey, selected, live, hud, canEdit, onOpen, onRules, onNewFunnel, height, expanded, onExpand }, ref,
 ) {
   const base = useMemo(() => layout(model), [model]);
   const posKey = `cliva-eco-pos:${storageKey}`;
@@ -57,12 +59,20 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
   Vref.current = V;
   const [size, setSize] = useState({ w: 800, h: 600 });
 
+  // Enquadra tudo o que está desenhado (faixas e cards, inclusive os arrastados).
   const fit = useCallback(() => {
     const el = cv.current; if (!el) return;
-    const W = el.clientWidth, H = el.clientHeight, b = base.bounds;
-    const z = clamp(Math.min((W - 40) / b.w, (H - 40) / b.h), 0.15, 1.2);
-    setV({ z, x: (W - b.w * z) / 2 - b.x * z, y: Math.max(16, (H - b.h * z) / 2) - b.y * z });
-  }, [base]);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const add = (x: number, y: number, w: number, h: number) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); };
+    model.funnels.forEach((_, i) => add(LANE_X, laneY(i), LANE_W, LANE_H));
+    nodes.forEach((n) => add(n.x, n.y, n.w, n.h));
+    if (!Number.isFinite(x0)) { x0 = base.bounds.x; y0 = base.bounds.y; x1 = x0 + base.bounds.w; y1 = y0 + base.bounds.h; }
+    // folga para as linhas que correm por fora das faixas (pontes e plano)
+    x0 -= 200; x1 += 40; y0 -= 70; y1 += 70;
+    const W = el.clientWidth, H = el.clientHeight, bw = x1 - x0, bh = y1 - y0, pad = 24;
+    const z = clamp(Math.min((W - pad * 2) / bw, (H - pad * 2) / bh), 0.15, 1.2);
+    setV({ z, x: (W - bw * z) / 2 - x0 * z, y: (H - bh * z) / 2 - y0 * z });
+  }, [base, nodes, model.funnels]);
   useEffect(() => {
     const el = cv.current; if (!el) return;
     const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
@@ -169,7 +179,11 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
     }
     raf.current = toks.current.length ? requestAnimationFrame(frame) : 0;
   }, []);
+  // Depois de organizar, enquadra com as posições novas.
+  const [fitTick, setFitTick] = useState(0);
+  useEffect(() => { if (fitTick) fit(); }, [fitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   useImperativeHandle(ref, () => ({
+    fit,
     animate(hops, name, color) {
       if (REDUCED || !tokLayer.current || toks.current.length > 14) return;
       const ok = hops.filter(([a, b]) => gRef.current.some((x) => x.e.from === a && x.e.to === b));
@@ -182,7 +196,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
       toks.current.push(t);
       if (!raf.current) raf.current = requestAnimationFrame(frame);
     },
-  }), [frame]);
+  }), [frame, fit]);
   useEffect(() => () => { cancelAnimationFrame(raf.current); }, []);
 
   const label = (e: BoardEdge) => {
@@ -262,7 +276,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
       <div data-ui className="absolute left-3 top-3 flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
         <button type="button" className={btn} onClick={onRules} title="Regras de follow-up e venda" aria-label="Regras de follow-up e venda"><SlidersHorizontal className="h-5 w-5" /></button>
         {canEdit && <button type="button" className={btn} onClick={onNewFunnel} title="Novo funil" aria-label="Novo funil"><Plus className="h-5 w-5" /></button>}
-        <button type="button" className={btn} onClick={() => { setHistory((h) => [...h.slice(-30), pos]); savePos({}); fit(); }} title="Organizar os cards" aria-label="Organizar os cards"><LayoutGrid className="h-5 w-5" /></button>
+        <button type="button" className={btn} onClick={() => { setHistory((h) => [...h.slice(-30), pos]); savePos({}); setFitTick((t) => t + 1); }} title="Organizar os cards" aria-label="Organizar os cards"><LayoutGrid className="h-5 w-5" /></button>
         <button type="button" className={btn} disabled={!history.length} onClick={() => { const last = history[history.length - 1]; if (last) { savePos(last); setHistory((h) => h.slice(0, -1)); } }} title="Desfazer" aria-label="Desfazer movimento"><Undo2 className={`h-5 w-5 ${history.length ? "" : "opacity-30"}`} /></button>
       </div>
 
@@ -280,7 +294,9 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
           <button type="button" className={btn} onClick={() => zoomAt(1 / 1.2, size.w / 2, size.h / 2)} aria-label="Diminuir zoom"><Minus className="h-5 w-5" /></button>
           <span className="w-12 text-center text-sm font-semibold tabular-nums text-slate-700">{Math.round(V.z * 100)}%</span>
           <button type="button" className={btn} onClick={() => zoomAt(1.2, size.w / 2, size.h / 2)} aria-label="Aumentar zoom"><Plus className="h-5 w-5" /></button>
-          <button type="button" className={btn} onClick={fit} aria-label="Ver o ecossistema inteiro"><Maximize2 className="h-5 w-5" /></button>
+          <button type="button" className={btn} onClick={onExpand} aria-label={expanded ? "Sair da tela cheia" : "Tela cheia com o ecossistema inteiro"} title={expanded ? "Sair da tela cheia (Esc)" : "Tela cheia"}>
+            {expanded ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
+          </button>
         </div>
       </div>
     </div>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
-import { FUNNEL_COLORS, FUNNEL_TEMPLATES, STEP_LABEL } from "@/lib/sales/config";
+import { FUNNEL_COLORS, PROFESSIONS, STEP_LABEL, templatesOf } from "@/lib/sales/config";
 import type { SalesFunnel, SalesStep, StepKind } from "@/lib/sales/types";
 
 const input = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-400 focus:outline-none";
@@ -39,7 +39,7 @@ export function FunnelEditor({ funnel, funnels, procedures, onSave, onDelete, on
   };
 
   return (
-    <div data-ui className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/30 p-0 sm:items-center sm:p-4" onClick={onClose}>
+    <div data-ui className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/30 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={funnel ? "Editar funil" : "Novo funil"}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-5 py-4">
           <h2 className="text-lg font-bold text-slate-900">{funnel ? "Editar funil" : "Novo funil"}</h2>
@@ -135,17 +135,29 @@ export function FunnelEditor({ funnel, funnels, procedures, onSave, onDelete, on
 
 // Primeira vez: escolher modelos prontos ou começar do zero.
 export function FunnelOnboarding({ onTemplates, onBlank, canEdit }: { onTemplates: (keys: string[]) => Promise<string | null>; onBlank: () => void; canEdit: boolean }) {
-  const [pick, setPick] = useState<string[]>(FUNNEL_TEMPLATES.map((t) => t.key));
+  const [prof, setProf] = useState(PROFESSIONS[0].key);
+  const list = templatesOf(prof);
+  const [pick, setPick] = useState<string[]>(list.map((t) => t.key));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const choose = (k: string) => { setProf(k); setPick(templatesOf(k).map((t) => t.key)); setErr(null); };
   return (
     <div className="rounded-3xl border border-slate-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-6 md:p-10">
       <h2 className="text-2xl font-bold tracking-tight text-slate-900">Monte o ecossistema de vendas da clínica</h2>
       <p className="mt-2 max-w-2xl text-slate-600">Cada funil é uma escada: o procedimento que a paciente procura, o próximo passo do tratamento e duas ofertas menores para quem disser não. Os funis se ligam por pontes e levam ao plano de manutenção.</p>
       {canEdit ? (
         <>
-          <div className="mt-6 grid gap-3 md:grid-cols-3">
-            {FUNNEL_TEMPLATES.map((t) => {
+          <p className="mt-6 text-sm font-semibold text-slate-700">Escolha a sua área para ver os modelos prontos</p>
+          <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Área de atuação">
+            {PROFESSIONS.map((p) => (
+              <button key={p.key} type="button" role="radio" aria-checked={prof === p.key} onClick={() => choose(p.key)}
+                className={`rounded-full px-4 py-2 text-sm font-semibold transition ${prof === p.key ? "bg-teal-600 text-white shadow-sm" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-5 grid gap-3 md:grid-cols-3">
+            {list.map((t) => {
               const on = pick.includes(t.key);
               return (
                 <button key={t.key} type="button" aria-pressed={on} onClick={() => setPick((p) => (on ? p.filter((k) => k !== t.key) : [...p, t.key]))}

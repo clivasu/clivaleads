@@ -13,7 +13,7 @@ export default async function SalesPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Ecossistema de vendas</h1>
-        <p className="text-sm text-slate-500">Funis ligados, regras de follow-up, painel do dono e apresentação do mês.</p>
+        <p className="text-sm text-slate-500">Funis ligados, painel do dono e regras de follow-up.</p>
       </div>
       <SalesApp data={data} storageKey={org.id} />
     </div>

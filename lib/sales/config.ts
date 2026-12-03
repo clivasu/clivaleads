@@ -91,6 +91,96 @@ export const FUNNEL_TEMPLATES: { key: string; f: Omit<SalesFunnel, "id" | "posit
     { kind: "ds2", procedure: "Radiofrequência avulsa", price: 180, cost: 25, minutes: 40 }] } },
 ];
 
+// Modelos por profissão: cada uma traz 3 funis ligados por pontes.
+// Os preços são exemplos; a clínica ajusta depois.
+type Tpl = (typeof FUNNEL_TEMPLATES)[number];
+type St = Tpl["f"]["steps"][number];
+const st = (kind: St["kind"], procedure: string, price: number, cost: number, minutes: number): St => ({ kind, procedure, price, cost, minutes });
+const tpl = (key: string, name: string, code: string, color: string, returnDays: number, bridgeKey: string, steps: St[]): Tpl =>
+  ({ key, f: { name, code, color, returnDays, bridgeKey, steps } });
+
+const MORE_TEMPLATES: Tpl[] = [
+  // Esteticista (sem injetáveis)
+  tpl("facial", "Funil Facial Anti-idade", "FAC", "#db2777", 45, "pele", [
+    st("entry", "Avaliação facial", 80, 5, 30), st("up", "Radiofrequência facial (6 sessões)", 900, 150, 300),
+    st("ds1", "Radiofrequência facial (3 sessões)", 480, 75, 150), st("ds2", "LED com hidratação", 120, 15, 40)]),
+  // Médicos
+  tpl("med-consulta", "Funil Consulta", "CON", "#0891b2", 90, "med-emag", [
+    st("entry", "Consulta", 400, 20, 40), st("up", "Acompanhamento trimestral", 950, 60, 120),
+    st("ds1", "Consulta com retorno", 600, 30, 70), st("ds2", "Teleconsulta de retorno", 250, 10, 25)]),
+  tpl("med-emag", "Funil Emagrecimento", "EMG", "#ea580c", 30, "med-consulta", [
+    st("entry", "Consulta de emagrecimento", 450, 25, 45), st("up", "Programa de 3 meses", 2400, 200, 240),
+    st("ds1", "Programa de 1 mês", 900, 80, 90), st("ds2", "Consulta de retorno", 300, 15, 30)]),
+  // Enfermagem
+  tpl("enf-feridas", "Funil Feridas", "FER", "#0d9488", 15, "enf-pes", [
+    st("entry", "Avaliação de ferida", 150, 20, 40), st("up", "Laserterapia (10 sessões)", 1500, 150, 300),
+    st("ds1", "Laserterapia (5 sessões)", 800, 80, 150), st("ds2", "Curativo especial", 120, 35, 30)]),
+  tpl("enf-pes", "Funil Pés", "PES", "#2563eb", 30, "enf-vacinas", [
+    st("entry", "Avaliação dos pés", 100, 10, 30), st("up", "Laser para fungo na unha (6 sessões)", 900, 90, 180),
+    st("ds1", "Laser para fungo na unha (3 sessões)", 480, 45, 90), st("ds2", "Podoprofilaxia", 120, 15, 40)]),
+  tpl("enf-vacinas", "Funil Vacinas", "VAC", "#65a30d", 365, "enf-feridas", [
+    st("entry", "Vacina da gripe", 120, 60, 15), st("up", "Vacinas da família (pacote)", 900, 520, 60),
+    st("ds1", "Esquema adulto (2 vacinas)", 380, 220, 30), st("ds2", "Aplicação em domicílio", 60, 15, 40)]),
+  // Odontologia
+  tpl("odo-prev", "Funil Prevenção", "PRV", "#0d9488", 180, "odo-sorriso", [
+    st("entry", "Avaliação com limpeza", 250, 30, 50), st("up", "Clareamento a laser", 1200, 150, 90),
+    st("ds1", "Clareamento caseiro", 700, 120, 30), st("ds2", "Aplicação de flúor", 80, 8, 15)]),
+  tpl("odo-sorriso", "Funil Estética do Sorriso", "SOR", "#7c3aed", 180, "odo-prev", [
+    st("entry", "Avaliação do sorriso", 150, 10, 40), st("up", "Lentes de contato dental (6 dentes)", 7200, 2400, 360),
+    st("ds1", "Facetas em resina (6 dentes)", 3000, 600, 240), st("ds2", "Clareamento caseiro", 700, 120, 30)]),
+  tpl("odo-reab", "Funil Reabilitação", "REA", "#2563eb", 180, "odo-prev", [
+    st("entry", "Avaliação com tomografia", 300, 80, 45), st("up", "Implante com coroa", 4500, 1500, 180),
+    st("ds1", "Prótese fixa", 2800, 900, 150), st("ds2", "Prótese removível", 1500, 450, 90)]),
+  // Psicólogo
+  tpl("psi-ind", "Funil Terapia Individual", "TIN", "#7c3aed", 30, "psi-casal", [
+    st("entry", "Sessão de acolhimento", 180, 5, 50), st("up", "Pacote mensal (4 sessões)", 640, 20, 200),
+    st("ds1", "Pacote quinzenal (2 sessões)", 340, 10, 100), st("ds2", "Sessão on-line", 160, 3, 50)]),
+  tpl("psi-casal", "Funil Casal e Família", "CAS", "#db2777", 30, "psi-ind", [
+    st("entry", "Sessão inicial de casal", 250, 5, 60), st("up", "Pacote mensal de casal (4 sessões)", 900, 20, 240),
+    st("ds1", "Casal (2 sessões)", 480, 10, 120), st("ds2", "Sessão individual de orientação", 180, 5, 50)]),
+  tpl("psi-aval", "Funil Avaliação", "AVA", "#0891b2", 180, "psi-ind", [
+    st("entry", "Entrevista inicial", 200, 5, 50), st("up", "Avaliação neuropsicológica completa", 2200, 120, 600),
+    st("ds1", "Avaliação psicológica breve", 1100, 60, 300), st("ds2", "Orientação aos pais", 200, 5, 50)]),
+  // Nutricionista
+  tpl("nut-emag", "Funil Emagrecimento", "EMG", "#0d9488", 30, "nut-esporte", [
+    st("entry", "Consulta com bioimpedância", 250, 15, 60), st("up", "Acompanhamento de 3 meses", 900, 45, 180),
+    st("ds1", "Acompanhamento de 1 mês", 380, 20, 90), st("ds2", "Plano alimentar on-line", 150, 5, 30)]),
+  tpl("nut-esporte", "Funil Esportivo", "ESP", "#ea580c", 30, "nut-emag", [
+    st("entry", "Consulta esportiva", 280, 15, 60), st("up", "Acompanhamento esportivo de 3 meses", 1050, 50, 180),
+    st("ds1", "Consulta com retorno", 420, 25, 90), st("ds2", "Avaliação de composição corporal", 120, 10, 30)]),
+  tpl("nut-gestante", "Funil Gestante e Família", "GES", "#db2777", 45, "nut-emag", [
+    st("entry", "Consulta da gestante", 250, 15, 60), st("up", "Acompanhamento da gestação (3 consultas)", 680, 40, 180),
+    st("ds1", "Consulta com retorno", 420, 25, 90), st("ds2", "Cardápio da família on-line", 150, 5, 30)]),
+];
+
+// Todos os modelos (o servidor cria os funis a partir desta lista).
+export const ALL_TEMPLATES: Tpl[] = [...FUNNEL_TEMPLATES, ...MORE_TEMPLATES];
+
+export const PROFESSIONS: { key: string; label: string; templates: string[] }[] = [
+  { key: "estetica", label: "Esteticista", templates: ["pele", "facial", "corpo"] },
+  { key: "medicos", label: "Médicos", templates: ["med-consulta", "rejuv", "med-emag"] },
+  { key: "enfermagem", label: "Enfermagem", templates: ["enf-feridas", "enf-pes", "enf-vacinas"] },
+  { key: "odontologia", label: "Odontologia", templates: ["odo-prev", "odo-sorriso", "odo-reab"] },
+  { key: "psicologia", label: "Psicólogo", templates: ["psi-ind", "psi-casal", "psi-aval"] },
+  { key: "nutricao", label: "Nutricionista", templates: ["nut-emag", "nut-esporte", "nut-gestante"] },
+];
+
+// Pontes dos modelos escolhidos: a ponte sugerida, se esse funil também foi escolhido;
+// senão, o próximo funil da lista (assim nenhum funil fica sem ponte).
+export function bridgePlan(keys: string[]): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  keys.forEach((k, i) => {
+    const b = ALL_TEMPLATES.find((t) => t.key === k)?.f.bridgeKey;
+    out[k] = b && b !== k && keys.includes(b) ? b : keys.length > 1 ? keys[(i + 1) % keys.length] : null;
+  });
+  return out;
+}
+
+export const templatesOf = (profession: string): Tpl[] => {
+  const p = PROFESSIONS.find((x) => x.key === profession) ?? PROFESSIONS[0];
+  return p.templates.map((k) => ALL_TEMPLATES.find((t) => t.key === k)).filter((t): t is Tpl => !!t);
+};
+
 export const PLAN_COLOR = "#d97706";
 
 // Origem da paciente (campo "origem" da ficha) → visual do card.
