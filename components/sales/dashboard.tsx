@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, LayoutGrid, MessageCircle, Presentation } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, MessageCircle } from "lucide-react";
 import { BRIDGE_SOURCE, NO_SOURCE, PLAN_COLOR, REASON_TIPS, RULE_META, STEP_LABEL, fillMsg, firstName, initials } from "@/lib/sales/config";
 import { actions, brl, cohort, delta, vs, mLab, num, pct, singleMessage, stepOf, type Life, type Metrics, type Model, type Period } from "@/lib/sales/engine";
 import type { SalesFunnel } from "@/lib/sales/types";
@@ -83,13 +83,11 @@ export function Ladder({ f, m }: { f: SalesFunnel; m: Metrics }) {
   );
 }
 
-export function Dashboard({ model, m, pv, p, onDeck, onBoard }: { model: Model; m: Metrics; pv: Metrics | null; p: Period; onDeck: () => void; onBoard: () => void }) {
-  const Fs = model.funnels.map((f) => ({ f, F: m.F[f.id] }));
-  const rank = [...Fs].sort((a, b) => b.F.ph - a.F.ph), best = rank.find((x) => x.F.rev > 0);
-  const dR = pv ? delta(m.rev, pv.rev) : null;
+type Kpi = [string, string, number | null, number[] | null, string];
+function kpis(model: Model, m: Metrics, pv: Metrics | null): Kpi[] {
   const tser = m.ser.rev.map((v, i) => (m.ser.pts[i] ? v / m.ser.pts[i] : 0));
   const pser = m.ser.profit.map((v, i) => (m.ser.min[i] ? v / (m.ser.min[i] / 60) : 0));
-  const kp: [string, string, number | null, number[] | null, string][] = [
+  return [
     ["Faturamento", brl(m.rev), pv && delta(m.rev, pv.rev), m.ser.rev, `${num(m.newp)} pacientes novas`],
     ["Lucro", brl(m.profit), pv && delta(m.profit, pv.profit), m.ser.profit, `margem de ${pct(m.rev ? m.profit / m.rev : 0)}`],
     ["Ticket médio por paciente", brl(m.ticket), pv && delta(m.ticket, pv.ticket), tser, `${num(m.pts)} pacientes atendidas`],
@@ -97,6 +95,36 @@ export function Dashboard({ model, m, pv, p, onDeck, onBoard }: { model: Model; 
     ["Pacientes que voltaram", pct(m.retRate), pv && delta(m.retRate, pv.retRate), null, `${num(m.ret)} de ${num(m.pts)}`],
     [model.plan.name, brl(m.mrr), pv && delta(m.mrr, pv.mrr), null, `${num(m.planActive)} assinantes, por mês`],
   ];
+}
+
+// Painel em cima do quadro: frase do período e os 6 números principais.
+export function DashboardStrip({ model, m, pv, p, compact }: { model: Model; m: Metrics; pv: Metrics | null; p: Period; compact?: boolean }) {
+  const sm = compact ? "max-md:hidden" : ""; // na tela cheia do celular, só os números
+  const best = model.funnels.map((f) => ({ f, F: m.F[f.id] })).sort((a, b) => b.F.ph - a.F.ph).find((x) => x.F.rev > 0);
+  return (
+    <section className={`flex-none rounded-3xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-500 ${compact ? "p-2 md:px-5 md:py-4" : "px-5 py-4"} text-white shadow-md`}>
+      <p className={`text-sm text-white/90 md:text-base ${sm}`}>
+        <b className="font-extrabold text-white">{brl(m.rev)} de faturamento {p.inl}{vs(pv ? delta(m.rev, pv.rev) : null, p.cmp)}</b>
+        {best ? <span className="hidden lg:inline">. O {best.f.name} lidera em lucro por hora, com {brl(best.F.ph)}</span> : null}
+        {m.single.length ? <span className="hidden xl:inline">. {brl(m.opp)} parados em quem comprou um procedimento só</span> : null}.
+      </p>
+      <div className={`grid gap-2 sm:grid-cols-3 xl:grid-cols-6 ${compact ? "grid-cols-3 md:mt-3" : "mt-3 grid-cols-2"}`}>
+        {kpis(model, m, pv).map(([l, v, d, sr, sub]) => (
+          <div key={l} className={`min-w-0 rounded-2xl ring-1 ring-white/20 ${compact ? "px-2 py-1.5 md:px-3 md:py-2.5" : "px-3 py-2.5"}`} style={{ background: "rgba(255,255,255,.12)" }}>
+            <div className="flex items-center justify-between gap-1.5"><span className="truncate text-xs text-white/85">{l}</span><span className={sm}><Pill d={d} light /></span></div>
+            <b className={`block whitespace-nowrap font-extrabold ${compact ? "text-sm md:text-lg" : "text-lg"} leading-tight tracking-tight xl:text-xl`}>{v}</b>
+            <div className={sm}>{sr ? <Spark data={sr} w={120} h={18} color="#fff" /> : <span className="block h-[18px]" />}</div>
+            <span className={`block truncate text-xs text-white/75 ${sm}`}>{sub}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// Resto do painel, abaixo do quadro.
+export function Dashboard({ model, m, p }: { model: Model; m: Metrics; p: Period }) {
+  const Fs = model.funnels.map((f) => ({ f, F: m.F[f.id] }));
   const phRows = Fs.map(({ f, F }) => ({ k: f.id, c: f.color, name: f.name, ph: F.ph, sub: `lucro ${brl(F.profit)} · ticket ${brl(F.ticket)}` }))
     .concat(model.plan.enabled ? [{ k: "plan", c: PLAN_COLOR, name: model.plan.name, ph: m.planPh, sub: `lucro ${brl(m.planRev - m.planC)} · ${num(m.planActive)} assinantes` }] : [])
     .sort((a, b) => b.ph - a.ph);
@@ -111,29 +139,6 @@ export function Dashboard({ model, m, pv, p, onDeck, onBoard }: { model: Model; 
 
   return (
     <div className="space-y-4">
-      <section className="rounded-[28px] bg-gradient-to-br from-teal-700 via-teal-600 to-emerald-500 p-6 text-white shadow-lg md:p-8">
-        <h1 className="max-w-3xl text-2xl font-extrabold leading-tight tracking-tight md:text-4xl">
-          {brl(m.rev)} de faturamento {p.inl}{vs(dR, p.cmp)}
-        </h1>
-        <p className="mt-3 max-w-3xl text-white/90 md:text-lg">
-          {best ? <>O {best.f.name} lidera em lucro por hora de cadeira, com {brl(best.F.ph)}. </> : null}
-          {m.single.length ? <>{num(m.single.length)} pacientes ainda compraram só um procedimento: {brl(m.opp)} em oportunidade se 1 em cada 4 aceitar a próxima oferta.</> : "Marque as ofertas na Agenda para ver onde a venda trava."}
-        </p>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {kp.map(([l, v, d, s, sub]) => (
-            <div key={l} className="rounded-2xl bg-white/12 p-4 ring-1 ring-white/20 backdrop-blur-sm" style={{ background: "rgba(255,255,255,.12)" }}>
-              <span className="text-sm text-white/85">{l}</span>
-              <div className="mt-0.5 flex items-center justify-between gap-2"><b className="text-2xl font-extrabold">{v}</b><Pill d={d} light /></div>
-              {s && <div className="mt-1"><Spark data={s} w={150} h={30} color="#fff" /></div>}
-              <span className="mt-1 block text-sm text-white/80">{sub}</span>
-            </div>
-          ))}
-        </div>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <button type="button" onClick={onDeck} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-teal-800 hover:bg-teal-50"><Presentation className="h-4 w-4" />Gerar apresentação do mês</button>
-          <button type="button" onClick={onBoard} className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white ring-1 ring-white/50 hover:bg-white/10"><LayoutGrid className="h-4 w-4" />Ver no quadro</button>
-        </div>
-      </section>
 
       {model.unmatched.length > 0 && (
         <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">

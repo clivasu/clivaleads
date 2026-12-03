@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getCurrentOrg } from "@/lib/data/org";
 import { mapOffer } from "@/lib/data/sales";
-import { DEFAULT_PLAN, FUNNEL_TEMPLATES } from "@/lib/sales/config";
+import { ALL_TEMPLATES, DEFAULT_PLAN, bridgePlan } from "@/lib/sales/config";
 import type { SalesOffer } from "@/lib/sales/types";
 import { brToday } from "@/lib/dashboard-period";
 
@@ -111,7 +111,7 @@ export async function deleteFunnel(id: string): Promise<SalesResult<{ archived: 
 
 // Cria os funis-modelo escolhidos, já ligados por pontes entre si.
 export async function createTemplateFunnels(keys: string[]): Promise<SalesResult> {
-  const picked = FUNNEL_TEMPLATES.filter((t) => keys.includes(t.key));
+  const picked = ALL_TEMPLATES.filter((t) => keys.includes(t.key));
   if (!picked.length) return { ok: false, error: "Escolha pelo menos um modelo." };
   const c = await ctx();
   if (!c) return { ok: false, error: "Faça login." };
@@ -128,8 +128,9 @@ export async function createTemplateFunnels(keys: string[]): Promise<SalesResult
     })));
     if (e2) return { ok: false, error: friendly(e2) };
   }
+  const bridges = bridgePlan(picked.map((t) => t.key));
   for (const t of picked) {
-    const to = t.f.bridgeKey ? ids[t.f.bridgeKey] : undefined;
+    const bk = bridges[t.key], to = bk ? ids[bk] : undefined;
     if (to) await c.supabase.from("sales_funnels").update({ bridge_to: to }).eq("id", ids[t.key]);
   }
   return done();
