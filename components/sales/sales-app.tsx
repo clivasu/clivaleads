@@ -109,7 +109,14 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
           setData((d) => ({ ...d, funnels: f.id ? d.funnels.map((x) => (x.id === f.id ? f : x)) : [...d.funnels, { ...f, id: `local-${Date.now()}` }] }));
           return null;
         },
-        archiveFunnel: async (id) => { setData((d) => ({ ...d, funnels: d.funnels.map((x) => (x.id === id ? { ...x, active: false } : x)) })); return null; },
+        deleteFunnel: async (id) => {
+          setData((d) => {
+            const kept = d.offers.some((o) => o.funnelId === id);
+            const funnels = kept ? d.funnels.map((x) => (x.id === id ? { ...x, active: false } : x)) : d.funnels.filter((x) => x.id !== id);
+            return { ...d, funnels: funnels.map((x) => (x.bridgeTo === id ? { ...x, bridgeTo: null } : x)) };
+          });
+          return null;
+        },
         saveRule: async (r) => { setData((d) => ({ ...d, rules: d.rules.map((x) => (x.rule === r.rule ? r : x)) })); return null; },
         savePlan: async (pl) => { setData((d) => ({ ...d, plan: pl })); return null; },
         addMember: async (patientId, fromFunnelId) => {
@@ -125,7 +132,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
     }
     return {
       saveFunnel: (f) => run(A.saveFunnel({ id: f.id || undefined, name: f.name, code: f.code, color: f.color, returnDays: f.returnDays, bridgeTo: f.bridgeTo, steps: f.steps })),
-      archiveFunnel: (id) => run(A.archiveFunnel(id)),
+      deleteFunnel: (id) => run(A.deleteFunnel(id)),
       saveRule: (r) => run(A.saveRule(r)),
       savePlan: (pl) => run(A.savePlan(pl)),
       addMember: (patientId, fromFunnelId) => run(A.addPlanMember({ patientId, fromFunnelId })),
@@ -263,7 +270,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
       {editor && (
         <FunnelEditor funnel={editor.funnel} funnels={model.funnels} procedures={data.procedures}
           onSave={async (f) => { const e = await api.saveFunnel(f); if (!e) say(f.id ? "Funil salvo" : "Funil criado"); return e; }}
-          onArchive={editor.funnel ? async (id) => { const e = await api.archiveFunnel(id); if (!e) { setSel(null); say("Funil arquivado"); } return e; } : undefined}
+          onDelete={editor.funnel ? async (id) => { const e = await api.deleteFunnel(id); if (!e) { setSel(null); say("Funil excluído"); } return e; } : undefined}
           onClose={() => setEditor(null)} />
       )}
 

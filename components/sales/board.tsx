@@ -207,12 +207,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
     return r ? model.rules[r]?.enabled === false : false;
   };
 
-  // minimapa
-  const MW = 200, MH = 130, b = base.bounds, ms = Math.min(MW / b.w, MH / b.h), mox = (MW - b.w * ms) / 2 - b.x * ms, moy = (MH - b.h * ms) / 2 - b.y * ms;
-  const miniGo = (e: React.MouseEvent<SVGSVGElement>) => {
-    const r = e.currentTarget.getBoundingClientRect(), wx = (e.clientX - r.left - mox) / ms, wy = (e.clientY - r.top - moy) / ms;
-    setV((v) => ({ ...v, x: size.w / 2 - wx * v.z, y: size.h / 2 - wy * v.z }));
-  };
+  const b = base.bounds;
 
   const btn = "flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100";
   return (
@@ -281,11 +276,6 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
       </div>
 
       <div data-ui className="absolute bottom-3 right-3 flex flex-col items-end gap-2">
-        <svg width={MW} height={MH} onClick={miniGo} className="hidden cursor-pointer rounded-xl border border-slate-200 bg-white shadow-sm md:block" aria-label="Minimapa">
-          {model.funnels.map((f, i) => <rect key={f.id} x={mox + LANE_X * ms} y={moy + laneY(i) * ms} width={LANE_W * ms} height={LANE_H * ms} rx={4} style={{ fill: f.color, opacity: 0.2 }} />)}
-          {nodes.map((n) => <rect key={n.id} x={mox + n.x * ms} y={moy + n.y * ms} width={Math.max(2, n.w * ms)} height={Math.max(2, n.h * ms)} rx={1} style={{ fill: "#566473", opacity: 0.6 }} />)}
-          <rect x={mox + (-V.x / V.z) * ms} y={moy + (-V.y / V.z) * ms} width={(size.w / V.z) * ms} height={(size.h / V.z) * ms} rx={3} style={{ fill: "rgba(16,185,129,.12)", stroke: "#10b981", strokeWidth: 1.5 }} />
-        </svg>
         <div className="flex items-center gap-1 rounded-2xl border border-slate-200 bg-white p-1 shadow-sm">
           <button type="button" className={btn} onClick={() => zoomAt(1 / 1.2, size.w / 2, size.h / 2)} aria-label="Diminuir zoom"><Minus className="h-5 w-5" /></button>
           <span className="w-12 text-center text-sm font-semibold tabular-nums text-slate-700">{Math.round(V.z * 100)}%</span>

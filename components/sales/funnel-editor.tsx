@@ -9,12 +9,12 @@ const input = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text
 const blank = (kind: StepKind): SalesStep => ({ kind, procedure: "", price: 0, cost: 0, minutes: 60 });
 
 // Criar ou editar um funil: nome, código da pulseira, cor, prazo de retorno, ponte e etapas.
-export function FunnelEditor({ funnel, funnels, procedures, onSave, onArchive, onClose }: {
+export function FunnelEditor({ funnel, funnels, procedures, onSave, onDelete, onClose }: {
   funnel: SalesFunnel | null;
   funnels: SalesFunnel[];
   procedures: string[];
   onSave: (f: SalesFunnel) => Promise<string | null>;
-  onArchive?: (id: string) => Promise<string | null>;
+  onDelete?: (id: string) => Promise<string | null>;
   onClose: () => void;
 }) {
   const used = new Set(funnels.map((f) => f.color));
@@ -24,6 +24,7 @@ export function FunnelEditor({ funnel, funnels, procedures, onSave, onArchive, o
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const set = (p: Partial<SalesFunnel>) => setF((x) => ({ ...x, ...p }));
   const setStep = (k: StepKind, p: Partial<SalesStep>) => setF((x) => ({ ...x, steps: x.steps.map((s) => (s.kind === k ? { ...s, ...p } : s)) }));
   const has = (k: StepKind) => f.steps.some((s) => s.kind === k);
@@ -109,11 +110,23 @@ export function FunnelEditor({ funnel, funnels, procedures, onSave, onArchive, o
           {err && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{err}</p>}
         </div>
         <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t bg-white px-5 py-4">
-          {funnel && onArchive ? (
-            <button type="button" onClick={async () => { if (!confirm(`Arquivar o ${funnel.name}? Ele sai do quadro e o histórico fica guardado.`)) return; const e = await onArchive(funnel.id); if (e) setErr(e); else onClose(); }}
-              className="text-sm font-semibold text-slate-500 hover:text-rose-600">Arquivar funil</button>
-          ) : <span />}
-          <button type="button" disabled={!valid || busy} onClick={save} className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{busy ? "Salvando…" : "Salvar funil"}</button>
+          {asking && funnel && onDelete ? (
+            <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl bg-rose-50 px-4 py-3" role="alertdialog" aria-label={`Excluir o ${funnel.name}`}>
+              <p className="min-w-0 flex-1 text-sm text-rose-800"><b>Excluir o {funnel.name}?</b> Se ele já tem ofertas marcadas, só sai do quadro e o histórico continua no painel.</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setAsking(false)} disabled={busy} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+                <button type="button" disabled={busy} onClick={async () => { setBusy(true); setErr(null); const e = await onDelete(funnel.id); setBusy(false); if (e) { setErr(e); setAsking(false); } else onClose(); }}
+                  className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50">{busy ? "Excluindo…" : "Sim, excluir"}</button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {funnel && onDelete ? (
+                <button type="button" onClick={() => setAsking(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50"><Trash2 className="h-4 w-4" />Excluir funil</button>
+              ) : <span />}
+              <button type="button" disabled={!valid || busy} onClick={save} className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{busy ? "Salvando…" : "Salvar funil"}</button>
+            </>
+          )}
         </div>
       </div>
     </div>

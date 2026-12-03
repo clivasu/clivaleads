@@ -93,14 +93,20 @@ export async function saveFunnel(input: FunnelInput): Promise<SalesResult<{ id: 
 }
 
 // Arquivar: some do quadro, as ofertas marcadas continuam no histórico.
-export async function archiveFunnel(id: string): Promise<SalesResult> {
+// Exclui o funil. Se ele já tem ofertas marcadas, o banco impede apagar (o
+// histórico do painel depende delas): aí ele só sai do quadro (arquivado).
+export async function deleteFunnel(id: string): Promise<SalesResult<{ archived: boolean }>> {
   if (!uuid.safeParse(id).success) return { ok: false, error: "Funil inválido." };
   const c = await ctx();
   if (!c) return { ok: false, error: "Faça login." };
-  await c.supabase.from("sales_funnels").update({ bridge_to: null }).eq("organization_id", c.org.id).eq("bridge_to", id);
-  const { data, error } = await c.supabase.from("sales_funnels").update({ active: false, bridge_to: null }).eq("id", id).select("id");
-  if (error) return { ok: false, error: friendly(error) };
-  return data?.length ? done() : { ok: false, error: "Só o dono ou um admin da clínica pode alterar isso." };
+  const bridges = await c.supabase.from("sales_funnels").update({ bridge_to: null }).eq("organization_id", c.org.id).eq("bridge_to", id);
+  if (bridges.error) return { ok: false, error: friendly(bridges.error) };
+  const del = await c.supabase.from("sales_funnels").delete().eq("id", id).select("id");
+  if (!del.error) return del.data?.length ? done({ archived: false }) : { ok: false, error: "Só o dono ou um admin da clínica pode excluir funis." };
+  if (del.error.code !== "23503") return { ok: false, error: friendly(del.error) };
+  const arc = await c.supabase.from("sales_funnels").update({ active: false, bridge_to: null }).eq("id", id).select("id");
+  if (arc.error) return { ok: false, error: friendly(arc.error) };
+  return arc.data?.length ? done({ archived: true }) : { ok: false, error: "Só o dono ou um admin da clínica pode excluir funis." };
 }
 
 // Cria os funis-modelo escolhidos, já ligados por pontes entre si.

@@ -11,7 +11,7 @@ import type { BoardNode } from "./layout";
 
 export interface SalesApi {
   saveFunnel: (f: SalesFunnel) => Promise<string | null>; // erro ou null
-  archiveFunnel: (id: string) => Promise<string | null>;
+  deleteFunnel: (id: string) => Promise<string | null>;
   saveRule: (r: RuleConfig) => Promise<string | null>;
   savePlan: (p: PlanConfig) => Promise<string | null>;
   addMember: (patientId: string, fromFunnelId: string | null) => Promise<string | null>;
@@ -139,6 +139,7 @@ export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, 
             <p className="mt-3 flex items-start gap-2 rounded-xl bg-orange-50 p-3 text-sm font-medium text-orange-800"><CircleHelp className="mt-0.5 h-4 w-4 flex-none" />Gargalo do funil: é a etapa com o menor aceite no período. Treine a apresentação desta oferta.</p>
           )}
           <StepEditor key={`${f.id}:${node.step}`} funnel={f} kind={node.step!} canEdit={canEdit} api={api} />
+          {canEdit && <button type="button" onClick={() => onEditFunnel(f.id)} className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900"><Pencil className="h-3.5 w-3.5" />Editar ou excluir o {f.name}</button>}
           <h4 className="mb-1 mt-5 text-sm font-bold text-slate-900">Últimas pacientes nesta etapa</h4>
           <PeopleList model={model} rec={x.rec} ctx={(r) => node.step === "entry"
             ? { status: "entrou", msg: `Oi ${nm(r.p)}, tudo bem? Como você está depois da ${st.procedure}?` }
@@ -154,7 +155,7 @@ export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, 
         <>
           <Stats items={[["Faturamento", brl(F?.rev ?? 0)], ["Lucro", brl(F?.profit ?? 0)], ["Lucro por hora", brl(F?.ph ?? 0)], ["Pacientes", num(F?.np ?? 0)]]} />
           <p className="mt-3 text-sm text-slate-600">Retorno sugerido a cada <b>{f!.returnDays} dias</b>. {f!.bridgeTo && model.byId.get(f!.bridgeTo) ? <>Ponte para o <b>{model.byId.get(f!.bridgeTo)!.name}</b>.</> : "Sem ponte para outro funil."}</p>
-          {canEdit && <button type="button" onClick={() => onEditFunnel(f!.id)} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Pencil className="h-4 w-4" />Editar funil</button>}
+          {canEdit && <button type="button" onClick={() => onEditFunnel(f!.id)} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Pencil className="h-4 w-4" />Editar ou excluir funil</button>}
         </>
       );
       break;
