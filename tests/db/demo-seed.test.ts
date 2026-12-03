@@ -76,11 +76,16 @@ describe("demonstração Dra. Marina", () => {
     expect(per.series.reduce((a, x) => a + (x.revenue_cents ?? 0), 0)).toBe(per.kpis.revenue_cents);
     expect(per.kpis.revenue_cents / 100).toBe(aug);
     expect(per.series.find((x) => x.bucket === "2026-08-02")!.done).toBe(0); // domingo
+    // Um mês que ainda não chegou (dois à frente de hoje) aparece na série, sem faturamento.
+    const now = new Date(), fut = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 1));
+    const futMonth = fut.toISOString().slice(0, 7);
+    const yrStart = new Date(Date.UTC(fut.getUTCFullYear() - 1, fut.getUTCMonth() + 1, 1, 3)).toISOString();
+    const yrEnd = new Date(Date.UTC(fut.getUTCFullYear(), fut.getUTCMonth() + 1, 1, 3)).toISOString();
     const yr = await as(db, { role: "authenticated", userId: owner.userId }, async (q) =>
       (await q<{ p: { series: { bucket: string; revenue_cents: number | null }[] } }>(
-        `select dashboard_period($1, '2026-01-01T03:00:00Z', '2027-01-01T03:00:00Z', 'month') as p`, [owner.orgId])).rows[0].p);
-    expect(yr.series.map((x) => x.bucket.slice(0, 7))).toContain("2026-08");
-    expect(yr.series.find((x) => x.bucket.startsWith("2026-12"))!.revenue_cents).toBeNull(); // futuro: linha para hoje
+        `select dashboard_period($1, $2, $3, 'month') as p`, [owner.orgId, yrStart, yrEnd])).rows[0].p);
+    expect(yr.series.length).toBe(12);
+    expect(yr.series.find((x) => x.bucket.startsWith(futMonth))!.revenue_cents).toBeNull(); // futuro: linha para hoje
 
     // outra clínica não enxerga o dashboard da Dra. Marina, nem pedindo o id
     const spy = await as(db, { role: "authenticated", userId: other.userId }, async (q) =>
