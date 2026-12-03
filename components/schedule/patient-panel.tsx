@@ -6,11 +6,13 @@ import type { Appt, Doctor, Patient, Status } from "@/lib/demo-schedule";
 import { STATUS_META, procColor, fmtHour } from "@/lib/demo-schedule";
 import { cn } from "@/lib/utils";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
+import type { AgendaSales } from "@/lib/data/sales";
+import { SalesOfferBox } from "./sales-offer-box";
 
 const STATUS_ORDER: Status[] = ["registered", "confirmed", "in_progress", "done", "cancelled"];
 
 export function PatientPanel({
-  appt, patient, doctor, procColorOf, onClose, onStatus, onEdit,
+  appt, patient, doctor, procColorOf, onClose, onStatus, onEdit, sales, demo = false,
 }: {
   appt: Appt;
   patient: Patient;
@@ -19,6 +21,8 @@ export function PatientPanel({
   onClose: () => void;
   onStatus: (s: Status) => void;
   onEdit: () => void;
+  sales?: AgendaSales;
+  demo?: boolean;
 }) {
   const colorOf = procColorOf ?? procColor;
   const color = colorOf(appt.procedure);
@@ -103,6 +107,9 @@ export function PatientPanel({
               ))}
             </div>
           </div>
+
+          {/* Oferta do funil (ecossistema de vendas) */}
+          <SalesOfferBox key={appt.id} appt={appt} sales={sales} demo={demo} />
 
           {/* Observações */}
           {patient.notes && (

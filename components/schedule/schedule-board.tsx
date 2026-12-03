@@ -12,6 +12,7 @@ import { type LeadPick,
   type Appt, type Patient, type Status, type Doctor, type Procedure,
 } from "@/lib/demo-schedule";
 import { PatientPanel } from "@/components/schedule/patient-panel";
+import type { AgendaSales } from "@/lib/data/sales";
 import { AppointmentModal, draftToAppt, type ApptDraft } from "@/components/schedule/appointment-modal";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
@@ -37,7 +38,7 @@ function startOfWeek(d: Date) {
 type View = "day" | "week" | "month";
 type ColorOf = (name: string) => string;
 
-export function ScheduleBoard({ demo = true, storageKey, initial, initialDate }: { demo?: boolean; storageKey?: string; initial?: ScheduleData; initialDate?: string }) {
+export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, sales }: { demo?: boolean; storageKey?: string; initial?: ScheduleData; initialDate?: string; sales?: AgendaSales }) {
   // Três modos: demonstração (exemplos), banco (0012 aplicada) e navegador
   // (legado, enquanto a 0012 não estiver aplicada).
   const dbMode = !demo && Boolean(initial?.available);
@@ -389,6 +390,8 @@ export function ScheduleBoard({ demo = true, storageKey, initial, initialDate }:
           onClose={() => setSelectedId(null)}
           onStatus={(s) => setStatus(selected.id, s)}
           onEdit={() => openApptEdit(selected)}
+          sales={sales}
+          demo={demo}
         />
       )}
 

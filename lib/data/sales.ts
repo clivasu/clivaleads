@@ -1,0 +1,128 @@
+import "server-only";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/env";
+import { DEFAULT_PLAN, defaultRules } from "@/lib/sales/config";
+import { demoSalesData } from "@/lib/sales/demo";
+import type { OfferKind, PlanMember, RuleConfig, RuleKey, SalesAppt, SalesData, SalesFunnel, SalesOffer, SalesPatient, StepKind } from "@/lib/sales/types";
+
+// Ecossistema de funis (0021). Lê com o cliente do usuário: a RLS limita à clínica.
+// Sem Supabase: dados de exemplo. Migration pendente: available = false.
+
+const missing = (code?: string) => code === "42P01" || code === "PGRST205";
+const PAGE = 1000;
+const MAX_ROWS = 30000;
+
+type Q = { range: (a: number, b: number) => PromiseLike<{ data: unknown[] | null; error: { code?: string; message: string } | null }> };
+
+// O PostgREST devolve no máximo 1000 linhas por pedido: lê em páginas.
+async function all<T>(make: () => Q): Promise<{ rows: T[]; error: { code?: string } | null }> {
+  const rows: T[] = [];
+  for (let i = 0; i < MAX_ROWS; i += PAGE) {
+    const { data, error } = await make().range(i, i + PAGE - 1);
+    if (error) return { rows, error };
+    rows.push(...((data ?? []) as T[]));
+    if (!data || data.length < PAGE) break;
+  }
+  return { rows, error: null };
+}
+
+const n = (v: unknown) => Number(v ?? 0) || 0;
+
+export function mapFunnels(rows: Record<string, unknown>[], steps: Record<string, unknown>[]): SalesFunnel[] {
+  const order: StepKind[] = ["entry", "up", "ds1", "ds2"];
+  return rows.map((f) => ({
+    id: f.id as string, name: f.name as string, code: f.code as string, color: f.color as string,
+    returnDays: n(f.return_days) || 30, bridgeTo: (f.bridge_to as string) ?? null, position: n(f.position), active: Boolean(f.active),
+    steps: steps.filter((s) => s.funnel_id === f.id)
+      .map((s) => ({ kind: s.kind as StepKind, procedure: s.procedure_name as string, price: n(s.price), cost: n(s.cost), minutes: n(s.minutes) }))
+      .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)),
+  }));
+}
+
+export function mapOffer(o: Record<string, unknown>): SalesOffer {
+  return {
+    id: o.id as string, funnelId: o.funnel_id as string, kind: o.step_kind as OfferKind, appointmentId: (o.appointment_id as string) ?? null,
+    patientId: (o.patient_id as string) ?? null, patientName: o.patient_name as string, accepted: Boolean(o.accepted),
+    price: n(o.price), cost: n(o.cost), minutes: n(o.minutes), reason: (o.reason as string) ?? null, via: (o.via as SalesOffer["via"]) ?? "agenda", at: o.offered_at as string,
+  };
+}
+
+export async function getSalesData(orgId: string, orgName: string): Promise<SalesData> {
+  if (!isSupabaseConfigured) return demoSalesData();
+  const supabase = await createClient();
+  const now = new Date();
+  const since = new Date(now.getTime() - 400 * 86400000).toISOString();
+  const until = new Date(now.getTime() + 60 * 86400000).toISOString();
+
+  const funnels = await supabase.from("sales_funnels").select("*").eq("organization_id", orgId).order("position");
+  if (funnels.error && missing(funnels.error.code)) return { ...demoSalesData(), available: false, demo: true, canEdit: false, orgName };
+
+  const { data: { user } } = await supabase.auth.getUser();
+  const [steps, role, plan, rules, procs, members, offers, followups, appts, patients] = await Promise.all([
+    supabase.from("sales_funnel_steps").select("*").eq("organization_id", orgId),
+    supabase.from("organization_members").select("role").eq("organization_id", orgId).eq("user_id", user?.id ?? "").maybeSingle(),
+    supabase.from("sales_plan").select("*").eq("organization_id", orgId).maybeSingle(),
+    supabase.from("sales_rules").select("*").eq("organization_id", orgId),
+    supabase.from("schedule_procedures").select("name").eq("organization_id", orgId).order("name"),
+    supabase.from("sales_plan_members").select("*").eq("organization_id", orgId).order("started_at"),
+    all<Record<string, unknown>>(() => supabase.from("sales_offers").select("*").eq("organization_id", orgId).gte("offered_at", since).order("offered_at") as unknown as Q),
+    all<Record<string, unknown>>(() => supabase.from("sales_followups").select("id, patient_id, patient_name, rule, sent_at").eq("organization_id", orgId).gte("sent_at", since).order("sent_at") as unknown as Q),
+    all<Record<string, unknown>>(() => supabase.from("schedule_appointments").select("id, patient_id, patient_name, procedure_name, starts_at, status")
+      .eq("organization_id", orgId).gte("starts_at", since).lte("starts_at", until).order("starts_at") as unknown as Q),
+    all<Record<string, unknown>>(() => supabase.from("schedule_patients").select("id, name, phone, source, created_at").eq("organization_id", orgId).order("created_at") as unknown as Q),
+  ]);
+
+  const ruleRows = (rules.data ?? []) as Record<string, unknown>[];
+  const ruleList: RuleConfig[] = defaultRules().map((d) => {
+    const r = ruleRows.find((x) => x.rule === d.rule);
+    return r ? { rule: d.rule as RuleKey, enabled: Boolean(r.enabled), waitDays: n(r.wait_days), message: (r.message as string) || d.message } : d;
+  });
+  const pl = plan.data as Record<string, unknown> | null;
+
+  return {
+    available: true,
+    demo: false,
+    canEdit: role.data?.role === "owner" || role.data?.role === "admin",
+    orgName,
+    now: now.toISOString(),
+    funnels: mapFunnels((funnels.data ?? []) as Record<string, unknown>[], (steps.data ?? []) as Record<string, unknown>[]),
+    offers: offers.rows.map(mapOffer),
+    appts: appts.rows.map((a): SalesAppt => ({
+      id: a.id as string, patientId: (a.patient_id as string) ?? null, patientName: a.patient_name as string,
+      procedure: a.procedure_name as string, at: a.starts_at as string, status: a.status as string,
+    })),
+    patients: patients.rows.map((p): SalesPatient => ({
+      id: p.id as string, name: p.name as string, phone: (p.phone as string) ?? "", source: (p.source as string) ?? "", createdAt: p.created_at as string,
+    })),
+    plan: pl ? { name: pl.name as string, price: n(pl.price), cost: n(pl.cost), minutes: n(pl.minutes), enabled: Boolean(pl.enabled) } : { ...DEFAULT_PLAN },
+    members: ((members.data ?? []) as Record<string, unknown>[]).map((m): PlanMember => ({
+      id: m.id as string, patientId: m.patient_id as string, fromFunnelId: (m.from_funnel_id as string) ?? null,
+      price: n(m.price), startedAt: m.started_at as string, endedAt: (m.ended_at as string) ?? null,
+    })),
+    rules: ruleList,
+    followups: followups.rows.map((f) => ({
+      id: f.id as string, patientId: (f.patient_id as string) ?? null, patientName: f.patient_name as string, rule: f.rule as RuleKey, at: f.sent_at as string,
+    })),
+    procedures: ((procs.data ?? []) as { name: string }[]).map((p) => p.name),
+  };
+}
+
+// Para a Agenda: funis ativos e as ofertas já marcadas nos atendimentos recentes.
+export interface AgendaSales { available: boolean; funnels: SalesFunnel[]; offers: SalesOffer[] }
+
+export async function getAgendaSales(orgId: string): Promise<AgendaSales> {
+  if (!isSupabaseConfigured) return { available: false, funnels: [], offers: [] };
+  const supabase = await createClient();
+  const funnels = await supabase.from("sales_funnels").select("*").eq("organization_id", orgId).eq("active", true).order("position");
+  if (funnels.error) return { available: false, funnels: [], offers: [] };
+  const since = new Date(Date.now() - 120 * 86400000).toISOString();
+  const [steps, offers] = await Promise.all([
+    supabase.from("sales_funnel_steps").select("*").eq("organization_id", orgId),
+    supabase.from("sales_offers").select("*").eq("organization_id", orgId).not("appointment_id", "is", null).gte("offered_at", since).limit(5000),
+  ]);
+  return {
+    available: true,
+    funnels: mapFunnels((funnels.data ?? []) as Record<string, unknown>[], (steps.data ?? []) as Record<string, unknown>[]),
+    offers: ((offers.data ?? []) as Record<string, unknown>[]).map(mapOffer),
+  };
+}

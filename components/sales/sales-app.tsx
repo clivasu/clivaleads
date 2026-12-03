@@ -1,0 +1,287 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Pause, Play } from "lucide-react";
+import * as A from "@/lib/actions/sales";
+import { FUNNEL_TEMPLATES, RULE_META } from "@/lib/sales/config";
+import { buildModel, dayOfYmd, metrics, period, stepOf, ymdOf, type Ev, type Model, type PeriodKey } from "@/lib/sales/engine";
+import type { OfferKind, SalesData, SalesFunnel } from "@/lib/sales/types";
+import { Board, hudText, type BoardHandle, type Hop } from "./board";
+import { Dashboard } from "./dashboard";
+import { Deck } from "./deck";
+import { FollowupQueue, RulesList } from "./followup-queue";
+import { FunnelEditor, FunnelOnboarding } from "./funnel-editor";
+import { Inspector, Panel, type SalesApi } from "./inspector";
+import { layout } from "./layout";
+
+type Tab = "quadro" | "painel" | "followup" | "apresentacao";
+const TABS: { k: Tab; label: string }[] = [
+  { k: "quadro", label: "Quadro" },
+  { k: "painel", label: "Painel" },
+  { k: "followup", label: "Follow-up" },
+  { k: "apresentacao", label: "Apresentação" },
+];
+const PERIODS: { k: PeriodKey; label: string }[] = [
+  { k: "hoje", label: "Hoje" },
+  { k: "semana", label: "7 dias" },
+  { k: "mes", label: "30 dias" },
+  { k: "ano", label: "12 meses" },
+  { k: "custom", label: "Personalizado" },
+];
+
+// Caminho de um evento no quadro, para a bolinha animada do "ao vivo".
+function hopsFor(model: Model, e: Pick<Ev, "f" | "k" | "n" | "a" | "s" | "to">): Hop[] {
+  const f = model.byId.get(e.f); if (!f) return [];
+  const c = f.id, kinds = (["up", "ds1", "ds2"] as OfferKind[]).filter((k) => stepOf(f, k));
+  const at = (k: string) => `${c}:${k}`;
+  switch (e.k) {
+    case "entry": return [[at(`src:${e.s}`), at("entry")]];
+    case "return": return [[at("ret"), at("entry")]];
+    case "reason": return [[at("reason"), at("tag")], [at("tag"), at("wait")]];
+    case "bridge": return [[at("ret"), at("bridge")], [at("bridge"), `${e.to}:entry`]];
+    case "planjoin": return [[at("ret"), "plan"]];
+    case "offer": {
+      const i = kinds.indexOf(e.n as OfferKind); if (i < 0) return [];
+      const h: Hop[] = [[at("entry"), at(kinds[0])]];
+      for (let j = 0; j < i; j++) h.push([at(kinds[j]), at(kinds[j + 1])]);
+      h.push(e.a ? [at(kinds[i]), at("posfu")] : [at(kinds[i]), kinds[i + 1] ? at(kinds[i + 1]) : at("reason")]);
+      return h;
+    }
+    default: return [];
+  }
+}
+
+export function SalesApp({ data: initial, storageKey }: { data: SalesData; storageKey: string }) {
+  const router = useRouter();
+  // Dados do servidor; no modo exemplo as mudanças ficam só na tela.
+  const [src, setSrc] = useState(initial);
+  const [data, setData] = useState(initial);
+  if (src !== initial) { setSrc(initial); setData(initial); }
+  const local = data.demo || !data.available;
+
+  const [tab, setTabState] = useState<Tab>("quadro");
+  useEffect(() => {
+    const read = () => { const h = location.hash.slice(1) as Tab; if (TABS.some((t) => t.k === h)) setTabState(h); };
+    read();
+    addEventListener("hashchange", read);
+    return () => removeEventListener("hashchange", read);
+  }, []);
+  const setTab = useCallback((t: Tab) => {
+    setTabState(t);
+    history.replaceState(null, "", `#${t}`);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const [pk, setPk] = useState<PeriodKey>("mes");
+  const model = useMemo(() => buildModel(data), [data]);
+  const [custom, setCustom] = useState<[string, string]>(() => [ymdOf(model.today - 29), ymdOf(model.today)]);
+  const p = useMemo(() => {
+    const a = dayOfYmd(custom[0]), b = dayOfYmd(custom[1]);
+    const ok = Number.isFinite(a) && Number.isFinite(b) && b >= a;
+    return period(pk, model.today, ok ? [a, b + 1] : undefined);
+  }, [pk, custom, model.today]);
+  const m = useMemo(() => metrics(model, p.from, p.to), [model, p.from, p.to]);
+  const pv = useMemo(() => (tab === "painel" && p.prev ? metrics(model, p.prev[0], p.prev[1]) : null), [tab, model, p.prev]);
+  const mToday = useMemo(() => metrics(model, model.today, model.today + 1), [model]);
+
+  const nodes = useMemo(() => layout(model).nodes, [model]);
+  const [sel, setSel] = useState<string | null>(null);
+  const node = sel ? nodes.find((n) => n.id === sel) ?? null : null;
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [editor, setEditor] = useState<{ funnel: SalesFunnel | null } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  /* ------------------------------- ações ------------------------------- */
+  const run = useCallback(async (r: Promise<{ ok: boolean; error?: string }>) => {
+    const x = await r;
+    if (!x.ok) return x.error ?? "Não foi possível salvar.";
+    router.refresh();
+    return null;
+  }, [router]);
+  const say = (t: string) => { setToast(t); setTimeout(() => setToast(null), 2600); };
+
+  const api: SalesApi = useMemo(() => {
+    if (local) {
+      const todayYmd = ymdOf(model.today);
+      return {
+        saveFunnel: async (f) => {
+          setData((d) => ({ ...d, funnels: f.id ? d.funnels.map((x) => (x.id === f.id ? f : x)) : [...d.funnels, { ...f, id: `local-${Date.now()}` }] }));
+          return null;
+        },
+        deleteFunnel: async (id) => {
+          setData((d) => {
+            const kept = d.offers.some((o) => o.funnelId === id);
+            const funnels = kept ? d.funnels.map((x) => (x.id === id ? { ...x, active: false } : x)) : d.funnels.filter((x) => x.id !== id);
+            return { ...d, funnels: funnels.map((x) => (x.bridgeTo === id ? { ...x, bridgeTo: null } : x)) };
+          });
+          return null;
+        },
+        saveRule: async (r) => { setData((d) => ({ ...d, rules: d.rules.map((x) => (x.rule === r.rule ? r : x)) })); return null; },
+        savePlan: async (pl) => { setData((d) => ({ ...d, plan: pl })); return null; },
+        addMember: async (patientId, fromFunnelId) => {
+          setData((d) => ({ ...d, members: [...d.members, { id: `local-${Date.now()}`, patientId, fromFunnelId, price: d.plan.price, startedAt: todayYmd, endedAt: null }] }));
+          return null;
+        },
+        endMember: async (id) => { setData((d) => ({ ...d, members: d.members.map((x) => (x.id === id ? { ...x, endedAt: todayYmd } : x)) })); return null; },
+        logFollowup: async (patientId, patientName, rule) => {
+          setData((d) => ({ ...d, followups: [...d.followups, { id: `local-${Date.now()}`, patientId, patientName, rule, at: new Date().toISOString() }] }));
+          return null;
+        },
+      };
+    }
+    return {
+      saveFunnel: (f) => run(A.saveFunnel({ id: f.id || undefined, name: f.name, code: f.code, color: f.color, returnDays: f.returnDays, bridgeTo: f.bridgeTo, steps: f.steps })),
+      deleteFunnel: (id) => run(A.deleteFunnel(id)),
+      saveRule: (r) => run(A.saveRule(r)),
+      savePlan: (pl) => run(A.savePlan(pl)),
+      addMember: (patientId, fromFunnelId) => run(A.addPlanMember({ patientId, fromFunnelId })),
+      endMember: (id) => run(A.endPlanMember(id)),
+      logFollowup: (patientId, patientName, rule) => run(A.logFollowup({ patientId, patientName, rule })),
+    };
+  }, [local, model.today, run]);
+
+  const applyTemplates = async (keys: string[]) => {
+    if (!local) return run(A.createTemplateFunnels(keys));
+    const picked = FUNNEL_TEMPLATES.filter((t) => keys.includes(t.key));
+    setData((d) => ({
+      ...d,
+      funnels: picked.map((t, i) => ({ ...t.f, id: `local-${t.key}`, position: i, active: true, bridgeTo: t.f.bridgeKey && keys.includes(t.f.bridgeKey) ? `local-${t.f.bridgeKey}` : null })),
+    }));
+    return null;
+  };
+
+  /* ------------------------------ ao vivo ------------------------------ */
+  const board = useRef<BoardHandle>(null);
+  const [live, setLive] = useState(true);
+  const busy = !!(sel || rulesOpen || editor);
+  // Atualiza do servidor a cada 30 s (pausa com painel aberto para não apagar o que está sendo editado).
+  useEffect(() => {
+    if (!live || local || busy || tab !== "quadro") return;
+    const t = setInterval(() => { if (document.visibilityState === "visible") router.refresh(); }, 30000);
+    return () => clearInterval(t);
+  }, [live, local, busy, tab, router]);
+
+  // Eventos de hoje que chegaram depois da última leitura viram bolinhas no quadro.
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const sig = (e: Ev) => `${e.p}|${e.k}|${e.n}|${e.f}|${e.a ? 1 : 0}`;
+    const todays = model.ev.filter((e) => e.d === model.today);
+    if (!seen.current) { seen.current = new Set(todays.map(sig)); return; }
+    const fresh = todays.filter((e) => !seen.current!.has(sig(e)));
+    fresh.forEach((e) => seen.current!.add(sig(e)));
+    if (!live || tab !== "quadro") return;
+    fresh.slice(0, 8).forEach((e, i) => {
+      const who = model.people.get(e.p);
+      setTimeout(() => board.current?.animate(hopsFor(model, e), who?.name ?? "", model.byId.get(e.f)?.color ?? "#0d9488"), i * 700);
+    });
+  }, [model, live, tab]);
+
+  // Exemplo: pacientes fictícias passando pelo quadro.
+  useEffect(() => {
+    if (!local || !live || tab !== "quadro" || !model.funnels.length) return;
+    const names = [...model.people.values()].map((x) => x.name);
+    const t = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      const f = model.funnels[Math.floor(Math.random() * model.funnels.length)];
+      const kinds = (["up", "ds1", "ds2"] as OfferKind[]).filter((k) => stepOf(f, k));
+      const r = Math.random(), src = model.topSources.get(f.id)?.[0] ?? "";
+      const e = r < 0.35 ? { f: f.id, k: "entry" as const, n: "entry", s: src }
+        : r < 0.85 ? { f: f.id, k: "offer" as const, n: kinds[Math.floor(Math.random() * kinds.length)] ?? "up", a: Math.random() < 0.4, s: src }
+        : f.bridgeTo ? { f: f.id, k: "bridge" as const, n: "bridge", s: src, to: f.bridgeTo } : { f: f.id, k: "planjoin" as const, n: "plan", s: src };
+      board.current?.animate(hopsFor(model, e), names[Math.floor(Math.random() * names.length)] ?? "", f.color);
+    }, 2600);
+    return () => clearInterval(t);
+  }, [local, live, tab, model]);
+
+  /* ------------------------------- tela ------------------------------- */
+  const noFunnels = !model.funnels.length;
+
+  return (
+    <div className="space-y-4">
+      {!data.available && (
+        <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          O ecossistema de vendas ainda está sendo ativado nesta conta. Enquanto isso, você vê uma clínica de exemplo e nada do que mudar aqui é salvo.
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex w-full gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1 md:w-auto" role="tablist" aria-label="Visões do ecossistema">
+          {TABS.map((t) => (
+            <button key={t.k} type="button" role="tab" aria-selected={tab === t.k} onClick={() => setTab(t.k)}
+              className={`flex-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition md:flex-none md:px-4 ${tab === t.k ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {(tab === "quadro" || tab === "painel") && !noFunnels && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Período">
+              {PERIODS.map((x) => (
+                <button key={x.k} type="button" aria-pressed={pk === x.k} onClick={() => setPk(x.k)}
+                  className={`rounded-full px-3 py-1.5 text-sm font-medium ${pk === x.k ? "bg-teal-600 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>{x.label}</button>
+              ))}
+            </div>
+            {pk === "custom" && (
+              <div className="flex items-center gap-1.5 text-sm text-slate-600">
+                <input type="date" aria-label="De" value={custom[0]} max={custom[1]} onChange={(e) => setCustom([e.target.value, custom[1]])} className="rounded-lg border border-slate-200 px-2 py-1.5" />
+                <span>a</span>
+                <input type="date" aria-label="Até" value={custom[1]} min={custom[0]} max={ymdOf(model.today)} onChange={(e) => setCustom([custom[0], e.target.value])} className="rounded-lg border border-slate-200 px-2 py-1.5" />
+              </div>
+            )}
+            {tab === "quadro" && (
+              <button type="button" onClick={() => setLive((v) => !v)} aria-pressed={live}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">
+                {live ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}{live ? "Pausar ao vivo" : "Ao vivo"}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {noFunnels && tab !== "followup" ? (
+        <FunnelOnboarding canEdit={data.canEdit || local} onTemplates={applyTemplates} onBlank={() => setEditor({ funnel: null })} />
+      ) : tab === "quadro" ? (
+        <div className="relative">
+          <Board ref={board} model={model} m={m} periodLabel={p.lab} storageKey={storageKey} selected={sel} live={live} hud={hudText(mToday)}
+            canEdit={data.canEdit} onOpen={(id) => { setSel(id); if (id) setRulesOpen(false); }} onRules={() => { setSel(null); setRulesOpen(true); }}
+            onNewFunnel={() => setEditor({ funnel: null })} height="max(520px, calc(100dvh - 300px))" />
+          {node && (
+            <Inspector node={node} model={model} m={m} periodLabel={p.lab} canEdit={data.canEdit || local} api={api} onClose={() => setSel(null)}
+              onEditFunnel={(id) => setEditor({ funnel: data.funnels.find((f) => f.id === id) ?? null })} />
+          )}
+          {rulesOpen && (
+            <Panel title={<><b className="text-lg text-slate-900">Regras de follow-up</b><p className="text-sm text-slate-500">8 regras que trabalham sozinhas</p></>} onClose={() => setRulesOpen(false)} wide>
+              <RulesList model={model} m={m} canEdit={data.canEdit || local} api={api} />
+            </Panel>
+          )}
+        </div>
+      ) : tab === "painel" ? (
+        <Dashboard model={model} m={m} pv={pv} p={p} onDeck={() => setTab("apresentacao")} onBoard={() => setTab("quadro")} />
+      ) : tab === "followup" ? (
+        <>
+          <FollowupQueue model={model} api={api} demo={local} onRules={() => { setTab("quadro"); setRulesOpen(true); }} />
+          <OffRules model={model} />
+        </>
+      ) : (
+        <Deck model={model} orgName={data.orgName} demo={local} />
+      )}
+
+      {editor && (
+        <FunnelEditor funnel={editor.funnel} funnels={model.funnels} procedures={data.procedures}
+          onSave={async (f) => { const e = await api.saveFunnel(f); if (!e) say(f.id ? "Funil salvo" : "Funil criado"); return e; }}
+          onDelete={editor.funnel ? async (id) => { const e = await api.deleteFunnel(id); if (!e) { setSel(null); say("Funil excluído"); } return e; } : undefined}
+          onClose={() => setEditor(null)} />
+      )}
+
+      {toast && <div role="status" className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg md:bottom-6">{toast}</div>}
+    </div>
+  );
+}
+
+// Lembrete das regras desligadas, abaixo da fila.
+function OffRules({ model }: { model: Model }) {
+  const off = Object.values(model.rules).filter((r) => !r.enabled);
+  if (!off.length) return null;
+  return <p className="px-1 text-xs text-slate-500">Regras desligadas, fora da fila: {off.map((r) => RULE_META[r.rule].name).join(", ")}.</p>;
+}

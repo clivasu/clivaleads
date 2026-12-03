@@ -19,6 +19,7 @@ import {
   ShieldTick,
   type IconProps,
   Profile,
+  Hierarchy,
 } from "iconsax-reactjs";
 import { ClivaLogo } from "@/components/brand/logo";
 import { SignOutButton } from "./sign-out-button";
@@ -44,6 +45,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { href: "/schedule", label: "Agenda", Icon: Calendar },
       { href: "/patients", label: "Pacientes", Icon: Profile },
+      { href: "/sales", label: "Ecossistema", Icon: Hierarchy },
       { href: "/flows", label: "Funis", Icon: Filter },
       { href: "/bio", label: "Link na Bio", Icon: Link21 },
       { href: "/leads", label: "Leads", Icon: Profile2User },
