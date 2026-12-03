@@ -42,6 +42,7 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/settings") ||
     path.startsWith("/schedule") ||
     path.startsWith("/patients") ||
+    path.startsWith("/sales") ||
     path.startsWith("/assinar");
 
   if (!user && isPrivate) {

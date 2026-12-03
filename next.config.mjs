@@ -8,7 +8,7 @@ const nextConfig = {
   async headers() {
     // Painel e login: não podem ser abertos dentro de outro site (clickjacking).
     // Os funis continuam podendo ser incorporados no site da clínica.
-    const PRIVATE = ["dashboard", "flows", "leads", "analytics", "schedule", "patients", "settings", "admin", "bio", "assinar", "login", "redefinir-senha", "auth"];
+    const PRIVATE = ["dashboard", "flows", "leads", "analytics", "schedule", "patients", "sales", "settings", "admin", "bio", "assinar", "login", "redefinir-senha", "auth"];
     return [
       {
         source: "/:path*",

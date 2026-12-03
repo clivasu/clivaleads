@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Calendar, Category, Chart2, Filter, HamburgerMenu, Link21, LogoutCurve, MessageQuestion,
+  Calendar, Category, Chart2, Filter, HamburgerMenu, Hierarchy, Link21, LogoutCurve, MessageQuestion,
   Profile, Profile2User, Setting2, ShieldTick, type IconProps,
 } from "iconsax-reactjs";
 import { X } from "lucide-react";
@@ -21,6 +21,7 @@ const TABS: Item[] = [
   { href: "/leads", label: "Leads", Icon: Profile2User },
 ];
 const MORE: Item[] = [
+  { href: "/sales", label: "Ecossistema", Icon: Hierarchy },
   { href: "/flows", label: "Funis", Icon: Filter },
   { href: "/bio", label: "Link na Bio", Icon: Link21 },
   { href: "/analytics", label: "Analytics", Icon: Chart2 },
