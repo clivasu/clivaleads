@@ -167,7 +167,7 @@ export function SpecRow() {
 const FRONTS = [
   {
     n: "01", t: "Atrair e qualificar", d: "O paciente responde às perguntas certas antes de falar com a recepção.",
-    items: ["Funis de pré-atendimento com 30+ blocos", "Modelos prontos por especialidade", "Link na bio com rastreio de cliques", "Roleta de brinde e gráfico de diagnóstico", "Pixel, UTMs e domínio próprio", "Leads com nível de interesse"],
+    items: ["Funis de pré-atendimento com 30+ blocos", "Modelos prontos por especialidade", "Link na bio com rastreio de cliques", "Roleta de brinde e gráfico de diagnóstico", "Pixel e UTMs em cada campanha", "Leads com nível de interesse"],
   },
   {
     n: "02", t: "Agendar e atender", d: "A agenda sabe de onde a paciente veio e o que foi oferecido na consulta.",

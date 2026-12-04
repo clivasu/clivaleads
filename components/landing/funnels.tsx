@@ -8,7 +8,7 @@ import { Reveal } from "@/components/landing/motion";
 const STEPS = [
   ["Escolha um modelo", "Comece por um funil pronto da sua especialidade, com perguntas que já funcionam."],
   ["Ajuste os blocos", "Troque textos e fotos, inclua roleta, vídeo, antes e depois ou gráfico de diagnóstico."],
-  ["Publique o link", "Use na bio, no anúncio ou no seu domínio, com Pixel e UTMs para medir cada campanha."],
+  ["Publique o link", "Use na bio, no anúncio ou no WhatsApp, com Pixel e UTMs para medir cada campanha."],
   ["Receba no WhatsApp", "A pessoa chega com nome, caso e nível de interesse. Dali, vira horário na agenda."],
 ];
 

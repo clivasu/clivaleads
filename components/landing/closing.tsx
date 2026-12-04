@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "framer-motion";
-import { Check, Minus, Plus, ArrowRight, Sparkles, Link2, Globe, Code2, Download, CalendarDays, Network, ShieldCheck } from "lucide-react";
+import { Check, Minus, Plus, ArrowRight, Sparkles, Link2, Code2, Download, CalendarDays, Network, ShieldCheck } from "lucide-react";
 import { ClivaLogo } from "@/components/brand/logo";
 import { Reveal } from "@/components/landing/motion";
 import { GlassMark, Title } from "@/components/landing/glass";
@@ -44,7 +44,7 @@ export function Comparison() {
 const PLANOS = PLANS.map((p) => ({ ...p, price: formatPrice(p.priceCents), limits: planLimits(p) }));
 const COMUM = [
   { icon: CalendarDays, l: "Agenda e pacientes" }, { icon: Network, l: "Ecossistema de vendas" }, { icon: Sparkles, l: "30+ blocos interativos" },
-  { icon: Link2, l: "Link na bio com rastreio" }, { icon: Globe, l: "Domínio próprio" }, { icon: Code2, l: "Pixel e UTMs" }, { icon: Download, l: "Exportação de leads" },
+  { icon: Link2, l: "Link na bio com rastreio" }, { icon: Code2, l: "Pixel e UTMs" }, { icon: Download, l: "Exportação de leads" },
 ];
 
 export function Pricing() {
