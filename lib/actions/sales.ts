@@ -55,6 +55,7 @@ const funnelSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   returnDays: z.number().int().min(7).max(730),
   bridgeTo: uuid.nullable(),
+  professionalId: uuid.nullable().optional(), // médico responsável (0022); ausente = não mexe
   steps: z.array(stepSchema).min(2).max(4),
 });
 export type FunnelInput = z.infer<typeof funnelSchema>;
@@ -67,7 +68,10 @@ export async function saveFunnel(input: FunnelInput): Promise<SalesResult<{ id: 
   if (v.data.bridgeTo && v.data.bridgeTo === v.data.id) return { ok: false, error: "A ponte precisa levar para outro funil." };
   const c = await ctx();
   if (!c) return { ok: false, error: "Faça login." };
-  const row = { organization_id: c.org.id, name: v.data.name, code: v.data.code, color: v.data.color, return_days: v.data.returnDays, bridge_to: v.data.bridgeTo };
+  const row = {
+    organization_id: c.org.id, name: v.data.name, code: v.data.code, color: v.data.color, return_days: v.data.returnDays, bridge_to: v.data.bridgeTo,
+    ...(v.data.professionalId !== undefined ? { professional_id: v.data.professionalId } : {}),
+  };
   let id = v.data.id;
   if (id) {
     const { data, error } = await c.supabase.from("sales_funnels").update(row).eq("id", id).select("id");
@@ -204,6 +208,7 @@ const offerSchema = z.object({
   kind: z.enum(["up", "ds1", "ds2"]),
   accepted: z.boolean(),
   reason: z.string().trim().min(1).max(80).nullable().optional(),
+  sellerId: uuid.nullable().optional(), // quem ofereceu (0022)
 });
 
 export async function recordOffer(input: z.infer<typeof offerSchema>): Promise<SalesResult<SalesOffer>> {
@@ -225,6 +230,7 @@ export async function recordOffer(input: z.infer<typeof offerSchema>): Promise<S
     patient_id: appt.patient_id, patient_name: appt.patient_name, accepted: v.data.accepted,
     price: Number(step.price), cost: Number(step.cost), minutes: Number(step.minutes),
     reason: v.data.accepted ? null : v.data.reason ?? null, via: "agenda", offered_at: new Date(at).toISOString(),
+    ...(v.data.sellerId ? { seller_id: v.data.sellerId } : {}),
   }).select("*").single();
   if (error) return { ok: false, error: friendly(error) };
   return done(mapOffer(data as Record<string, unknown>));
@@ -252,13 +258,67 @@ export async function undoOffer(offerId: string): Promise<SalesResult> {
 }
 
 /* -------------------------------- follow-up -------------------------------- */
-export async function logFollowup(input: { patientId: string | null; patientName: string; rule: string }): Promise<SalesResult> {
-  const v = z.object({ patientId: uuid.nullable(), patientName: z.string().trim().min(1).max(160), rule: z.enum(RULES) }).safeParse(input);
+export async function logFollowup(input: { patientId: string | null; patientName: string; rule: string; sellerId?: string | null }): Promise<SalesResult> {
+  const v = z.object({ patientId: uuid.nullable(), patientName: z.string().trim().min(1).max(160), rule: z.enum(RULES), sellerId: uuid.nullable().optional() }).safeParse(input);
   if (!v.success) return { ok: false, error: "Envio inválido." };
   const c = await ctx();
   if (!c) return { ok: false, error: "Faça login." };
   const { error } = await c.supabase.from("sales_followups").insert({
     organization_id: c.org.id, patient_id: v.data.patientId, patient_name: v.data.patientName, rule: v.data.rule,
+    ...(v.data.sellerId ? { seller_id: v.data.sellerId } : {}),
   });
   return error ? { ok: false, error: friendly(error) } : done();
+}
+
+/* ------------------------- equipe de vendas e meta (0022) ------------------------- */
+const sellerSchema = z.object({
+  id: uuid.optional(),
+  name: z.string().trim().min(1).max(60),
+  kind: z.enum(["human", "ai"]),
+  role: z.string().trim().max(60),
+  commissionPct: z.number().min(0).max(100),
+  monthlyCost: money,
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  active: z.boolean(),
+});
+
+export async function saveSeller(input: z.infer<typeof sellerSchema>): Promise<SalesResult<{ id: string }>> {
+  const v = sellerSchema.safeParse(input);
+  if (!v.success) return { ok: false, error: "Confira o nome, a comissão (0 a 100%) e o custo mensal." };
+  const c = await ctx();
+  if (!c) return { ok: false, error: "Faça login." };
+  const row = {
+    organization_id: c.org.id, name: v.data.name, kind: v.data.kind, role: v.data.role, commission_pct: v.data.commissionPct,
+    monthly_cost: v.data.monthlyCost, color: v.data.color, active: v.data.active,
+  };
+  if (v.data.id) {
+    const { data, error } = await c.supabase.from("sales_team").update(row).eq("id", v.data.id).select("id");
+    if (error) return { ok: false, error: teamError(error) };
+    return data?.length ? done({ id: v.data.id }) : { ok: false, error: "Só o dono ou um admin da clínica pode alterar a equipe." };
+  }
+  const { count } = await c.supabase.from("sales_team").select("id", { count: "exact", head: true }).eq("organization_id", c.org.id);
+  const { data, error } = await c.supabase.from("sales_team").insert({ ...row, position: Math.min(1000, count ?? 0) }).select("id").single();
+  if (error) return { ok: false, error: teamError(error) };
+  return done({ id: data.id as string });
+}
+
+export async function saveGoal(input: { target: number; month: string } | null): Promise<SalesResult> {
+  const c = await ctx();
+  if (!c) return { ok: false, error: "Faça login." };
+  if (input === null) {
+    const { error } = await c.supabase.from("sales_goals").delete().eq("organization_id", c.org.id);
+    return error ? { ok: false, error: teamError(error) } : done();
+  }
+  const v = z.object({ target: z.number().min(1).max(100000000), month: z.string().regex(/^\d{4}-\d{2}-01$/) }).safeParse(input);
+  if (!v.success) return { ok: false, error: "Informe o valor da meta e o mês." };
+  const { data, error } = await c.supabase.from("sales_goals")
+    .upsert({ organization_id: c.org.id, monthly_target: v.data.target, target_month: v.data.month, updated_at: new Date().toISOString() }, { onConflict: "organization_id" })
+    .select("organization_id");
+  if (error) return { ok: false, error: teamError(error) };
+  return data?.length ? done() : { ok: false, error: "Só o dono ou um admin da clínica pode alterar a meta." };
+}
+
+function teamError(e: { code?: string; message: string }) {
+  if (e.code === "42P01" || e.code === "PGRST205") return "A equipe de vendas ainda não foi ativada no banco (migration 0022).";
+  return friendly(e);
 }

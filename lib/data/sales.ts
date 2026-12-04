@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { DEFAULT_PLAN, defaultRules } from "@/lib/sales/config";
 import { demoSalesData } from "@/lib/sales/demo";
-import type { OfferKind, PlanMember, RuleConfig, RuleKey, SalesAppt, SalesData, SalesFunnel, SalesOffer, SalesPatient, StepKind } from "@/lib/sales/types";
+import type { OfferKind, PlanMember, RuleConfig, RuleKey, SalesAppt, SalesData, SalesFunnel, SalesOffer, SalesPatient, SalesSeller, StepKind } from "@/lib/sales/types";
 
 // Ecossistema de funis (0021). Lê com o cliente do usuário: a RLS limita à clínica.
 // Sem Supabase: dados de exemplo. Migration pendente: available = false.
@@ -36,7 +36,15 @@ export function mapFunnels(rows: Record<string, unknown>[], steps: Record<string
     steps: steps.filter((s) => s.funnel_id === f.id)
       .map((s) => ({ kind: s.kind as StepKind, procedure: s.procedure_name as string, price: n(s.price), cost: n(s.cost), minutes: n(s.minutes) }))
       .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)),
+    professionalId: (f.professional_id as string) ?? null,
   }));
+}
+
+export function mapSeller(t: Record<string, unknown>): SalesSeller {
+  return {
+    id: t.id as string, name: t.name as string, kind: t.kind === "ai" ? "ai" : "human", role: (t.role as string) ?? "",
+    commissionPct: n(t.commission_pct), monthlyCost: n(t.monthly_cost), color: (t.color as string) || "#0d9488", active: t.active !== false,
+  };
 }
 
 export function mapOffer(o: Record<string, unknown>): SalesOffer {
@@ -44,6 +52,7 @@ export function mapOffer(o: Record<string, unknown>): SalesOffer {
     id: o.id as string, funnelId: o.funnel_id as string, kind: o.step_kind as OfferKind, appointmentId: (o.appointment_id as string) ?? null,
     patientId: (o.patient_id as string) ?? null, patientName: o.patient_name as string, accepted: Boolean(o.accepted),
     price: n(o.price), cost: n(o.cost), minutes: n(o.minutes), reason: (o.reason as string) ?? null, via: (o.via as SalesOffer["via"]) ?? "agenda", at: o.offered_at as string,
+    sellerId: (o.seller_id as string) ?? null,
   };
 }
 
@@ -52,13 +61,17 @@ export async function getSalesData(orgId: string, orgName: string): Promise<Sale
   const supabase = await createClient();
   const now = new Date();
   const since = new Date(now.getTime() - 400 * 86400000).toISOString();
-  const until = new Date(now.getTime() + 60 * 86400000).toISOString();
+  const until = new Date(now.getTime() + 185 * 86400000).toISOString(); // agenda reservada até a meta
 
   const funnels = await supabase.from("sales_funnels").select("*").eq("organization_id", orgId).order("position");
   if (funnels.error && missing(funnels.error.code)) return { ...demoSalesData(), available: false, demo: true, canEdit: false, orgName };
 
   const { data: { user } } = await supabase.auth.getUser();
-  const [steps, role, plan, rules, procs, members, offers, followups, appts, patients] = await Promise.all([
+  // Equipe e meta (0022). Sem a migration, o resto funciona sem essas colunas.
+  const team = await supabase.from("sales_team").select("*").eq("organization_id", orgId).order("position");
+  const v22 = !team.error;
+  const apptCols = `id, patient_id, patient_name, procedure_name, starts_at, status, professional_id, is_return, created_at${v22 ? ", booked_by" : ""}`;
+  const [steps, role, plan, rules, procs, members, offers, followups, appts, patients, pros, goal] = await Promise.all([
     supabase.from("sales_funnel_steps").select("*").eq("organization_id", orgId),
     supabase.from("organization_members").select("role").eq("organization_id", orgId).eq("user_id", user?.id ?? "").maybeSingle(),
     supabase.from("sales_plan").select("*").eq("organization_id", orgId).maybeSingle(),
@@ -66,11 +79,14 @@ export async function getSalesData(orgId: string, orgName: string): Promise<Sale
     supabase.from("schedule_procedures").select("name").eq("organization_id", orgId).order("name"),
     supabase.from("sales_plan_members").select("*").eq("organization_id", orgId).order("started_at"),
     all<Record<string, unknown>>(() => supabase.from("sales_offers").select("*").eq("organization_id", orgId).gte("offered_at", since).order("offered_at") as unknown as Q),
-    all<Record<string, unknown>>(() => supabase.from("sales_followups").select("id, patient_id, patient_name, rule, sent_at").eq("organization_id", orgId).gte("sent_at", since).order("sent_at") as unknown as Q),
-    all<Record<string, unknown>>(() => supabase.from("schedule_appointments").select("id, patient_id, patient_name, procedure_name, starts_at, status")
+    all<Record<string, unknown>>(() => supabase.from("sales_followups").select(`id, patient_id, patient_name, rule, sent_at${v22 ? ", seller_id" : ""}`).eq("organization_id", orgId).gte("sent_at", since).order("sent_at") as unknown as Q),
+    all<Record<string, unknown>>(() => supabase.from("schedule_appointments").select(apptCols)
       .eq("organization_id", orgId).gte("starts_at", since).lte("starts_at", until).order("starts_at") as unknown as Q),
     all<Record<string, unknown>>(() => supabase.from("schedule_patients").select("id, name, phone, source, created_at").eq("organization_id", orgId).order("created_at") as unknown as Q),
+    supabase.from("schedule_professionals").select("id, name").eq("organization_id", orgId).eq("active", true).order("created_at"),
+    v22 ? supabase.from("sales_goals").select("monthly_target, target_month").eq("organization_id", orgId).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  const g = goal.data as { monthly_target: unknown; target_month: string } | null;
 
   const ruleRows = (rules.data ?? []) as Record<string, unknown>[];
   const ruleList: RuleConfig[] = defaultRules().map((d) => {
@@ -90,6 +106,8 @@ export async function getSalesData(orgId: string, orgName: string): Promise<Sale
     appts: appts.rows.map((a): SalesAppt => ({
       id: a.id as string, patientId: (a.patient_id as string) ?? null, patientName: a.patient_name as string,
       procedure: a.procedure_name as string, at: a.starts_at as string, status: a.status as string,
+      professionalId: (a.professional_id as string) ?? null, bookedBy: (a.booked_by as string) ?? null,
+      createdAt: (a.created_at as string) ?? undefined, isReturn: Boolean(a.is_return),
     })),
     patients: patients.rows.map((p): SalesPatient => ({
       id: p.id as string, name: p.name as string, phone: (p.phone as string) ?? "", source: (p.source as string) ?? "", createdAt: p.created_at as string,
@@ -102,13 +120,18 @@ export async function getSalesData(orgId: string, orgName: string): Promise<Sale
     rules: ruleList,
     followups: followups.rows.map((f) => ({
       id: f.id as string, patientId: (f.patient_id as string) ?? null, patientName: f.patient_name as string, rule: f.rule as RuleKey, at: f.sent_at as string,
+      sellerId: (f.seller_id as string) ?? null,
     })),
     procedures: ((procs.data ?? []) as { name: string }[]).map((p) => p.name),
+    teamReady: v22,
+    team: v22 ? ((team.data ?? []) as Record<string, unknown>[]).map(mapSeller) : [],
+    pros: ((pros.data ?? []) as { id: string; name: string }[]).map((p) => ({ id: p.id, name: p.name })),
+    goal: g ? { target: n(g.monthly_target), month: String(g.target_month).slice(0, 10) } : null,
   };
 }
 
 // Para a Agenda: funis ativos e as ofertas já marcadas nos atendimentos recentes.
-export interface AgendaSales { available: boolean; funnels: SalesFunnel[]; offers: SalesOffer[] }
+export interface AgendaSales { available: boolean; funnels: SalesFunnel[]; offers: SalesOffer[]; team?: SalesSeller[] }
 
 export async function getAgendaSales(orgId: string): Promise<AgendaSales> {
   if (!isSupabaseConfigured) return { available: false, funnels: [], offers: [] };
@@ -116,13 +139,15 @@ export async function getAgendaSales(orgId: string): Promise<AgendaSales> {
   const funnels = await supabase.from("sales_funnels").select("*").eq("organization_id", orgId).eq("active", true).order("position");
   if (funnels.error) return { available: false, funnels: [], offers: [] };
   const since = new Date(Date.now() - 120 * 86400000).toISOString();
-  const [steps, offers] = await Promise.all([
+  const [steps, offers, team] = await Promise.all([
     supabase.from("sales_funnel_steps").select("*").eq("organization_id", orgId),
     supabase.from("sales_offers").select("*").eq("organization_id", orgId).not("appointment_id", "is", null).gte("offered_at", since).limit(5000),
+    supabase.from("sales_team").select("*").eq("organization_id", orgId).eq("active", true).order("position"), // 0022: quem ofereceu
   ]);
   return {
     available: true,
     funnels: mapFunnels((funnels.data ?? []) as Record<string, unknown>[], (steps.data ?? []) as Record<string, unknown>[]),
     offers: ((offers.data ?? []) as Record<string, unknown>[]).map(mapOffer),
+    team: team.error ? [] : ((team.data ?? []) as Record<string, unknown>[]).map(mapSeller),
   };
 }

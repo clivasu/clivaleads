@@ -9,6 +9,7 @@ import { FUNNEL_TEMPLATES, REASONS, STEP_LABEL, normProc } from "@/lib/sales/con
 import { brl, stepOf } from "@/lib/sales/engine";
 import { OFFER_KINDS, type OfferKind, type SalesFunnel, type SalesOffer } from "@/lib/sales/types";
 import type { Appt } from "@/lib/demo-schedule";
+import { SellerPicker, useSellerChoice } from "@/components/sales/seller-pick";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEMO_FUNNELS: SalesFunnel[] = FUNNEL_TEMPLATES.map((t, i) => ({ ...t.f, id: `demo-${t.key}`, position: i, active: true, bridgeTo: null }));
@@ -29,6 +30,8 @@ export function SalesOfferBox({ appt, sales, demo }: { appt: Appt; sales?: Agend
   const f = funnels.find((x) => x.id === fid) ?? null;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const team = demo ? [] : sales?.team ?? [];
+  const [seller, setSeller] = useSellerChoice(team);
 
   if (!funnels.length || appt.status === "cancelled") return null;
   if (!demo && !UUID.test(appt.id)) return null;
@@ -49,7 +52,7 @@ export function SalesOfferBox({ appt, sales, demo }: { appt: Appt; sales?: Agend
       return;
     }
     setBusy(true);
-    const r = await recordOffer({ appointmentId: appt.id, funnelId: f.id, kind, accepted: ok });
+    const r = await recordOffer({ appointmentId: appt.id, funnelId: f.id, kind, accepted: ok, sellerId: seller });
     setBusy(false);
     if (!r.ok || !r.data) { setErr(r.error ?? "Não foi possível marcar."); return; }
     setOffers((xs) => [...xs, r.data!]);
@@ -106,6 +109,7 @@ export function SalesOfferBox({ appt, sales, demo }: { appt: Appt; sales?: Agend
             const st = stepOf(f, next)!;
             return (
               <div className="mt-2 rounded-lg bg-white p-3 ring-1 ring-slate-200">
+                {team.length > 0 && <div className="mb-2"><SellerPicker team={team} value={seller} onChange={setSeller} label="Quem ofereceu" /></div>}
                 <p className="text-xs text-slate-500">{STEP_LABEL[next]}</p>
                 <p className="text-sm font-semibold text-slate-900">{st.procedure} · {brl(st.price)}</p>
                 <div className="mt-2 grid grid-cols-2 gap-2">

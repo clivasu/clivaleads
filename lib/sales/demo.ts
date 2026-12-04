@@ -1,6 +1,6 @@
 import { DEFAULT_PLAN, FUNNEL_TEMPLATES, defaultRules } from "./config";
-import { DAY, dayOf } from "./engine";
-import type { FollowupLog, PlanMember, SalesAppt, SalesData, SalesFunnel, SalesOffer, SalesPatient } from "./types";
+import { DAY, buildModel, dayOf, metrics, monthOf, monthStart, ymdOf } from "./engine";
+import type { FollowupLog, PlanMember, SalesAppt, SalesData, SalesFunnel, SalesOffer, SalesPatient, SalesPro, SalesSeller } from "./types";
 
 // Um ano de uma clínica de estética fictícia, no mesmo formato do banco:
 // agenda, ofertas marcadas, assinantes do plano e envios de follow-up.
@@ -17,14 +17,30 @@ const SIM: Record<string, Sim> = {
 };
 const SM: Record<string, number> = { Facebook: 1, Google: 0.9, Instagram: 1.05, "Indicação": 1.35 };
 
+// Médicos e equipe de vendas do exemplo (secretárias e IA do WhatsApp).
+const PROS: SalesPro[] = [
+  { id: "demo-pro-pele", name: "Dra. Júlia · Estética facial" },
+  { id: "demo-pro-rejuv", name: "Dra. Marina · Rejuvenescimento" },
+  { id: "demo-pro-corpo", name: "Dr. Paulo · Corporal" },
+];
+const TEAM: SalesSeller[] = [
+  { id: "demo-sel-carla", name: "Carla Mendes", kind: "human", role: "Secretária", commissionPct: 3, monthlyCost: 2600, color: "#0ea5e9", active: true },
+  { id: "demo-sel-bia", name: "Bianca Souza", kind: "human", role: "Secretária", commissionPct: 3, monthlyCost: 2600, color: "#f59e0b", active: true },
+  { id: "demo-sel-ia", name: "Lia · IA do WhatsApp", kind: "ai", role: "Secretária IA, 24h", commissionPct: 0, monthlyCost: 997, color: "#7c3aed", active: true },
+];
+
 export function demoSalesData(nowIso = new Date().toISOString()): SalesData {
-  let sd = 20261203;
+  let sd = 20261203, sd2 = 7;
   const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  // segunda sequência só para quem vendeu, enviou e marcou (não mexe nos números da clínica)
+  const rnd2 = () => (sd2 = (sd2 * 48271) % 2147483647) / 2147483647;
+  const [carla, bia, ia] = TEAM.map((t) => t.id);
+  const human = () => (rnd2() < 0.62 ? carla : bia);
   const ri = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
   const pickW = <T,>(w: [T, number][]) => { let t = w.reduce((a, x) => a + x[1], 0) * rnd(); for (const x of w) { if ((t -= x[1]) <= 0) return x[0]; } return w[w.length - 1][0]; };
 
   const now = Date.parse(nowIso), today = dayOf(nowIso), start = today - 365;
-  const funnels: SalesFunnel[] = FUNNEL_TEMPLATES.map((t, i) => ({ ...t.f, id: `demo-${t.key}`, position: i, active: true, bridgeTo: t.f.bridgeKey ? `demo-${t.f.bridgeKey}` : null }));
+  const funnels: SalesFunnel[] = FUNNEL_TEMPLATES.map((t, i) => ({ ...t.f, id: `demo-${t.key}`, position: i, active: true, bridgeTo: t.f.bridgeKey ? `demo-${t.f.bridgeKey}` : null, professionalId: `demo-pro-${t.key}` }));
   const F = Object.fromEntries(funnels.map((f) => [f.id.slice(5), f]));
   const patients: SalesPatient[] = [], appts: SalesAppt[] = [], offers: SalesOffer[] = [], members: PlanMember[] = [], followups: FollowupLog[] = [];
   const inFunnel = new Map<string, Set<string>>(), inPlan = new Set<string>();
@@ -38,16 +54,21 @@ export function demoSalesData(nowIso = new Date().toISOString()): SalesData {
     const p: SalesPatient = { id: id("pac"), name: `${FNM[Math.floor(rnd() * FNM.length)]} ${LNI[Math.floor(rnd() * LNI.length)]}.`, phone: "", source: src, createdAt: at(d, 8) };
     patients.push(p); inFunnel.set(p.id, new Set()); return p;
   };
-  const visit = (p: SalesPatient, proc: string, d: number) => {
+  const visit = (p: SalesPatient, proc: string, d: number, pro?: string) => {
     const h = 8 + ri(0, 9) + (rnd() < 0.5 ? 0.5 : 0), t = at(d, h);
-    const a: SalesAppt = { id: id("ag"), patientId: p.id, patientName: p.name, procedure: proc, at: t, status: Date.parse(t) <= now ? "done" : "confirmed" };
+    const r = rnd2(), bookedBy = r < 0.52 ? ia : r < 0.95 ? human() : null;
+    const a: SalesAppt = {
+      id: id("ag"), patientId: p.id, patientName: p.name, procedure: proc, at: t, status: Date.parse(t) <= now ? "done" : "confirmed",
+      professionalId: pro ?? null, bookedBy, createdAt: new Date(Date.parse(t) - (1 + Math.floor(rnd2() * 9)) * DAY).toISOString(),
+    };
     appts.push(a); return a;
   };
   const offer = (p: SalesPatient, f: SalesFunnel, kind: "up" | "ds1" | "ds2", accepted: boolean, d: number, appt: SalesAppt | null, via: SalesOffer["via"], reason: string | null = null) => {
     const s = f.steps.find((x) => x.kind === kind)!;
-    offers.push({ id: id("of"), funnelId: f.id, kind, appointmentId: appt?.id ?? null, patientId: p.id, patientName: p.name, accepted, price: s.price, cost: s.cost, minutes: s.minutes, reason, via, at: appt ? new Date(Date.parse(appt.at) + 1800000).toISOString() : at(d, 11) });
+    const sellerId = via === "followup" ? (rnd2() < 0.8 ? ia : human()) : human();
+    offers.push({ id: id("of"), funnelId: f.id, kind, appointmentId: appt?.id ?? null, patientId: p.id, patientName: p.name, accepted, price: s.price, cost: s.cost, minutes: s.minutes, reason, via, at: appt ? new Date(Date.parse(appt.at) + 1800000).toISOString() : at(d, 11), sellerId });
   };
-  const log = (p: SalesPatient, rule: FollowupLog["rule"], d: number) => { if (d <= today) followups.push({ id: id("fu"), patientId: p.id, patientName: p.name, rule, at: at(d, 10) }); };
+  const log = (p: SalesPatient, rule: FollowupLog["rule"], d: number) => { if (d <= today) followups.push({ id: id("fu"), patientId: p.id, patientName: p.name, rule, at: at(d, 10), sellerId: rnd2() < 0.78 ? ia : human() }); };
   const join = (p: SalesPatient, f: SalesFunnel, d: number) => {
     if (d > today || inPlan.has(p.id)) return;
     inPlan.add(p.id);
@@ -77,7 +98,7 @@ export function demoSalesData(nowIso = new Date().toISOString()): SalesData {
   const run = (p: SalesPatient, f: SalesFunnel, d: number, src: string) => {
     const k = f.id.slice(5), e = f.steps[0];
     inFunnel.get(p.id)!.add(f.id);
-    const appt = visit(p, e.procedure, d);
+    const appt = visit(p, e.procedure, d, f.professionalId ?? undefined);
     if (Date.parse(appt.at) > now) return;
     const won = ladder(p, f, d, src, appt);
     let rd = d, rp = SIM[k].ret.p * (won ? 1.15 : 0.8), up = won === 1, rets = 0;
@@ -86,7 +107,7 @@ export function demoSalesData(nowIso = new Date().toISOString()): SalesData {
       rd += ri(SIM[k].ret.min, SIM[k].ret.max);
       if (weekday(rd) === 0) rd++;
       if (rd > today + 7) break;
-      const ra = visit(p, e.procedure, rd);
+      const ra = visit(p, e.procedure, rd, f.professionalId ?? undefined);
       if (rd > today || Date.parse(ra.at) > now) break;
       rets++;
       if (rets === 1 && rnd() < 0.3) log(p, "ret", rd - ri(2, 6));
@@ -119,11 +140,16 @@ export function demoSalesData(nowIso = new Date().toISOString()): SalesData {
     appts.push({ id: id("ag"), patientId: p.id, patientName: p.name, procedure: F.pele.steps[0].procedure, at: at(today - i, 9 + i), status: "cancelled" });
   }
 
-  return {
+  const data: SalesData = {
     available: true, demo: true, canEdit: true, orgName: "Clínica Demo", now: nowIso,
     funnels, offers, appts, patients, members, followups,
     plan: { ...DEFAULT_PLAN }, rules: defaultRules(),
     procedures: [...new Set(funnels.flatMap((f) => f.steps.map((s) => s.procedure)))],
+    teamReady: true, team: TEAM.map((t) => ({ ...t })), pros: PROS, goal: null,
   };
+  // Meta: 25% acima do ritmo dos últimos 30 dias, para daqui a 4 meses.
+  const pace = metrics(buildModel(data), today - 29, today + 1).rev;
+  data.goal = { target: Math.max(10000, Math.ceil((pace * 1.25) / 10000) * 10000), month: ymdOf(monthStart(monthOf(today) + 4)) };
+  return data;
 }
 

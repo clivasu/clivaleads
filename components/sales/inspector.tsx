@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CircleHelp, MessageCircle, Pencil, X } from "lucide-react";
 import { BRIDGE_SOURCE, REASON_MSG, REASON_TIPS, RULE_META, STEP_LABEL, fillMsg, firstName, initials } from "@/lib/sales/config";
 import { brl, dLab, dayOfYmd, nodeStat, num, pct, stepOf, type Metrics, type Model } from "@/lib/sales/engine";
-import type { PlanConfig, RuleConfig, RuleKey, SalesFunnel } from "@/lib/sales/types";
+import type { PlanConfig, RuleConfig, RuleKey, SalesFunnel, SalesGoal, SalesSeller } from "@/lib/sales/types";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
 import { cardId, cardTitle, CARD_TYPE } from "./cards";
 import type { BoardNode } from "./layout";
@@ -16,7 +16,9 @@ export interface SalesApi {
   savePlan: (p: PlanConfig) => Promise<string | null>;
   addMember: (patientId: string, fromFunnelId: string | null) => Promise<string | null>;
   endMember: (id: string) => Promise<string | null>;
-  logFollowup: (patientId: string | null, patientName: string, rule: RuleKey) => Promise<string | null>;
+  logFollowup: (patientId: string | null, patientName: string, rule: RuleKey, sellerId?: string | null) => Promise<string | null>;
+  saveSeller: (s: SalesSeller) => Promise<string | null>;
+  saveGoal: (g: SalesGoal | null) => Promise<string | null>;
 }
 
 export const waLink = (phone: string, text: string) => `https://wa.me/${normalizeWhatsapp(phone)}?text=${encodeURIComponent(text)}`;

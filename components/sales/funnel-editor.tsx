@@ -3,16 +3,17 @@
 import { useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { FUNNEL_COLORS, PROFESSIONS, STEP_LABEL, templatesOf } from "@/lib/sales/config";
-import type { SalesFunnel, SalesStep, StepKind } from "@/lib/sales/types";
+import type { SalesFunnel, SalesPro, SalesStep, StepKind } from "@/lib/sales/types";
 
 const input = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-400 focus:outline-none";
 const blank = (kind: StepKind): SalesStep => ({ kind, procedure: "", price: 0, cost: 0, minutes: 60 });
 
 // Criar ou editar um funil: nome, código da pulseira, cor, prazo de retorno, ponte e etapas.
-export function FunnelEditor({ funnel, funnels, procedures, onSave, onDelete, onClose }: {
+export function FunnelEditor({ funnel, funnels, procedures, pros = [], onSave, onDelete, onClose }: {
   funnel: SalesFunnel | null;
   funnels: SalesFunnel[];
   procedures: string[];
+  pros?: SalesPro[]; // médicos da Agenda (com a 0022): o funil mostra de quem é
   onSave: (f: SalesFunnel) => Promise<string | null>;
   onDelete?: (id: string) => Promise<string | null>;
   onClose: () => void;
@@ -73,6 +74,14 @@ export function FunnelEditor({ funnel, funnels, procedures, onSave, onDelete, on
                 {funnels.filter((x) => x.id !== f.id && x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             </label>
+            {pros.length > 0 && (
+              <label className="block text-sm text-slate-600 sm:col-span-2">Médico do funil
+                <select value={f.professionalId ?? ""} onChange={(e) => set({ professionalId: e.target.value || null })} className={`${input} mt-1`}>
+                  <option value="">Vários ou nenhum (atendimento geral)</option>
+                  {pros.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </label>
+            )}
           </div>
 
           <div>

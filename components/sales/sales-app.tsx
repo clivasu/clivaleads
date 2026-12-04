@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Pause, Play } from "lucide-react";
+import { LayoutGrid, Pause, Play } from "lucide-react";
 import * as A from "@/lib/actions/sales";
 import { ALL_TEMPLATES, RULE_META, bridgePlan } from "@/lib/sales/config";
 import { buildModel, dayOfYmd, metrics, period, stepOf, ymdOf, type Ev, type Model, type PeriodKey } from "@/lib/sales/engine";
+import { goalView, proView, teamView } from "@/lib/sales/insights";
 import type { OfferKind, SalesData, SalesFunnel } from "@/lib/sales/types";
 import { Board, hudText, type BoardHandle, type Hop } from "./board";
 import { Dashboard, DashboardStrip } from "./dashboard";
@@ -14,6 +15,7 @@ import { FollowupQueue, RulesList } from "./followup-queue";
 import { FunnelEditor, FunnelOnboarding } from "./funnel-editor";
 import { Inspector, Panel, type SalesApi } from "./inspector";
 import { layout } from "./layout";
+import { DoctorsPanel, GoalEditor, GoalPanel, Section, TeamEditor, TeamPanel, usePersisted } from "./team";
 
 // O painel fica em cima do quadro. A apresentação do mês está guardada (deck.tsx) e volta depois.
 type Tab = "quadro" | "followup";
@@ -94,6 +96,13 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
   const [rulesOpen, setRulesOpen] = useState(false);
   const [editor, setEditor] = useState<{ funnel: SalesFunnel | null } | null>(null);
   const [picker, setPicker] = useState(false); // modelos por profissão, pelo + do quadro
+  const [teamEd, setTeamEd] = useState(false);
+  const [goalEd, setGoalEd] = useState(false);
+  const [stripMin, setStripMin] = usePersisted(`${storageKey}:strip-min`, false);
+  const ready = !!data.teamReady || local; // equipe, meta e médico do funil (0022)
+  const goal = useMemo(() => goalView(model), [model]);
+  const tv = useMemo(() => teamView(model, m), [model, m]);
+  const pvw = useMemo(() => proView(model, m), [model, m]);
   const [toast, setToast] = useState<string | null>(null);
 
   /* ------------------------------- ações ------------------------------- */
@@ -128,22 +137,29 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
           return null;
         },
         endMember: async (id) => { setData((d) => ({ ...d, members: d.members.map((x) => (x.id === id ? { ...x, endedAt: todayYmd } : x)) })); return null; },
-        logFollowup: async (patientId, patientName, rule) => {
-          setData((d) => ({ ...d, followups: [...d.followups, { id: `local-${Date.now()}`, patientId, patientName, rule, at: new Date().toISOString() }] }));
+        logFollowup: async (patientId, patientName, rule, sellerId) => {
+          setData((d) => ({ ...d, followups: [...d.followups, { id: `local-${Date.now()}`, patientId, patientName, rule, at: new Date().toISOString(), sellerId: sellerId ?? null }] }));
           return null;
         },
+        saveSeller: async (x) => {
+          setData((d) => ({ ...d, team: x.id ? (d.team ?? []).map((t) => (t.id === x.id ? x : t)) : [...(d.team ?? []), { ...x, id: `local-${Date.now()}` }] }));
+          return null;
+        },
+        saveGoal: async (g) => { setData((d) => ({ ...d, goal: g })); return null; },
       };
     }
     return {
-      saveFunnel: (f) => run(A.saveFunnel({ id: f.id || undefined, name: f.name, code: f.code, color: f.color, returnDays: f.returnDays, bridgeTo: f.bridgeTo, steps: f.steps })),
+      saveFunnel: (f) => run(A.saveFunnel({ id: f.id || undefined, name: f.name, code: f.code, color: f.color, returnDays: f.returnDays, bridgeTo: f.bridgeTo, steps: f.steps, ...(data.teamReady ? { professionalId: f.professionalId ?? null } : {}) })),
       deleteFunnel: (id) => run(A.deleteFunnel(id)),
       saveRule: (r) => run(A.saveRule(r)),
       savePlan: (pl) => run(A.savePlan(pl)),
       addMember: (patientId, fromFunnelId) => run(A.addPlanMember({ patientId, fromFunnelId })),
       endMember: (id) => run(A.endPlanMember(id)),
-      logFollowup: (patientId, patientName, rule) => run(A.logFollowup({ patientId, patientName, rule })),
+      logFollowup: (patientId, patientName, rule, sellerId) => run(A.logFollowup({ patientId, patientName, rule, sellerId })),
+      saveSeller: (x) => run(A.saveSeller({ id: x.id || undefined, name: x.name, kind: x.kind, role: x.role, commissionPct: x.commissionPct, monthlyCost: x.monthlyCost, color: x.color, active: x.active })),
+      saveGoal: (g) => run(A.saveGoal(g)),
     };
-  }, [local, model.today, run]);
+  }, [local, model.today, run, data.teamReady]);
 
   const applyTemplates = async (keys: string[]) => {
     if (!local) return run(A.createTemplateFunnels(keys));
@@ -173,7 +189,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
     return () => { cancelAnimationFrame(t); document.body.style.overflow = prev; };
   }, [full]);
   // Esc sai da tela cheia (quando nenhum painel ou editor está aberto: o Esc fecha ele primeiro).
-  const blocking = !!(sel || rulesOpen || editor || picker);
+  const blocking = !!(sel || rulesOpen || editor || picker || teamEd || goalEd);
   useEffect(() => {
     if (!full || blocking) return;
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
@@ -184,7 +200,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") setPicker(false); };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, [picker]);
-  const busy = !!(sel || rulesOpen || editor || picker);
+  const busy = !!(sel || rulesOpen || editor || picker || teamEd || goalEd);
   // Atualiza do servidor a cada 30 s (pausa com painel aberto para não apagar o que está sendo editado).
   useEffect(() => {
     if (!live || local || busy || tab !== "quadro") return;
@@ -231,7 +247,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
     <div className={full ? "fixed inset-0 z-[55] flex flex-col gap-3 bg-slate-100 p-3" : "relative"}
       role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? "Ecossistema em tela cheia" : undefined}
     >
-      {full && <DashboardStrip model={model} m={m} pv={pv} p={p} compact />}
+      {full && <DashboardStrip model={model} m={m} pv={pv} p={p} compact goal={goal} min={stripMin} onMin={setStripMin} />}
       <div className={full ? "relative min-h-0 flex-1" : "relative"}>
         <Board ref={board} model={model} m={m} periodLabel={p.lab} storageKey={storageKey} selected={sel} live={live} hud={hudText(mToday)}
           canEdit={data.canEdit} onOpen={(id) => { setSel(id); if (id) setRulesOpen(false); }} onRules={() => { setSel(null); setRulesOpen(true); }}
@@ -294,9 +310,17 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
         <FunnelOnboarding canEdit={data.canEdit || local} onTemplates={applyTemplates} onBlank={() => setEditor({ funnel: null })} />
       ) : tab === "quadro" ? (
         <>
-          {!full && <DashboardStrip model={model} m={m} pv={pv} p={p} />}
+          {!full && <DashboardStrip model={model} m={m} pv={pv} p={p} goal={goal} min={stripMin} onMin={setStripMin} />}
           {full ? createPortal(boardBlock, document.body) : boardBlock}
-          <Dashboard model={model} m={m} p={p} />
+          <div className="space-y-4 pt-2">
+            {ready && <GoalPanel g={goal} storageKey={storageKey} canEdit={data.canEdit || local} onEdit={() => setGoalEd(true)} />}
+            {ready && (model.team.length > 0 || data.canEdit) && <TeamPanel t={tv} model={model} p={p} storageKey={storageKey} canEdit={data.canEdit || local} onEdit={() => setTeamEd(true)} />}
+            <DoctorsPanel v={pvw} model={model} m={m} p={p} storageKey={storageKey} />
+            <Section id="funis" storageKey={storageKey} title="Funis e pacientes" icon={<LayoutGrid className="h-5 w-5" />}
+              summary="Faturamento por funil, lucro por hora, pontes, retenção, motivos do não e o que fazer agora">
+              <Dashboard model={model} m={m} p={p} />
+            </Section>
+          </div>
         </>
       ) : (
         <>
@@ -317,12 +341,15 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
       )}
 
       {editor && createPortal(
-        <FunnelEditor funnel={editor.funnel} funnels={model.funnels} procedures={data.procedures}
+        <FunnelEditor funnel={editor.funnel} funnels={model.funnels} procedures={data.procedures} pros={ready ? model.pros : []}
           onSave={async (f) => { const e = await api.saveFunnel(f); if (!e) say(f.id ? "Funil salvo" : "Funil criado"); return e; }}
           onDelete={editor.funnel ? async (id) => { const e = await api.deleteFunnel(id); if (!e) { setSel(null); say("Funil excluído"); } return e; } : undefined}
           onClose={() => setEditor(null)} />,
         document.body,
       )}
+
+      {teamEd && <TeamEditor team={data.team ?? []} onSave={async (x) => { const e = await api.saveSeller(x); if (!e) say("Equipe salva"); return e; }} onClose={() => setTeamEd(false)} />}
+      {goalEd && <GoalEditor goal={data.goal ?? null} today={model.today} onSave={async (g) => { const e = await api.saveGoal(g); if (!e) say(g ? "Meta salva" : "Meta removida"); return e; }} onClose={() => setGoalEd(false)} />}
 
       {toast && createPortal(<div role="status" className="fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg md:bottom-6">{toast}</div>, document.body)}
     </div>
