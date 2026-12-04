@@ -12,6 +12,23 @@ function aoVivo(now = NOW) {
   return sql.replace(":= now(); -- agora", `:= ${at(now)}; -- agora`);
 }
 
+// Separa o script em comandos (fora de $$...$$, de aspas e de comentários), como
+// o SQL Editor do Supabase pode mandar: um de cada vez, sem transação em comum.
+function statements(sql: string): string[] {
+  const out: string[] = [];
+  let cur = "", q = false, dol = false;
+  for (let i = 0; i < sql.length; i++) {
+    if (!q && !dol && sql.startsWith("--", i)) { const j = sql.indexOf("\n", i); i = j < 0 ? sql.length : j - 1; continue; }
+    if (!q && sql.startsWith("$$", i)) { dol = !dol; cur += "$$"; i++; continue; }
+    const c = sql[i];
+    if (!dol && c === "'") q = !q;
+    if (c === ";" && !q && !dol) { if (cur.trim()) out.push(cur.trim()); cur = ""; continue; }
+    cur += c;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out.filter((x) => !/^(begin|commit)$/i.test(x));
+}
+
 describe("demonstração ao vivo (clínica de endocrinologia)", () => {
   it("cria funis com visitas e leads, guarda o futuro na fila e solta na hora certa", async () => {
     const db = await freshDb();
@@ -26,8 +43,14 @@ describe("demonstração ao vivo (clínica de endocrinologia)", () => {
     };
 
     // sem a clínica de demonstração o script recusa; depois dela, roda
+    // 1ª tentativa parou no meio (esquema criado, nada ligado); a 2ª, comando por
+    // comando e sem transação em comum, limpa a sobra e liga do zero
+    const parts = statements(aoVivo());
+    const main = parts.findIndex((x) => x.includes("v_email text :="));
+    expect(main).toBeGreaterThan(10);
+    for (const x of parts.slice(0, main)) await db.exec(x);
     const t0 = Date.now();
-    await db.exec(aoVivo());
+    for (const x of parts) await db.exec(x);
     console.log("ao vivo em", Date.now() - t0, "ms");
 
     // 4 funis publicados, etapas do construtor dos modelos
