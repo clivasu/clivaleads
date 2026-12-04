@@ -6,7 +6,6 @@ import {
 } from "lucide-react";
 import { ClivaMark } from "@/components/brand/logo";
 import { Reveal } from "@/components/landing/motion";
-import { Spec } from "@/components/landing/glass";
 import { cn } from "@/lib/utils";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -208,4 +207,3 @@ export function Fronts() {
   );
 }
 
-export { Spec };

@@ -44,7 +44,6 @@ export default function Home() {
 
         <section className={SECTION}>
           <SectionHead
-            n="01" label="Uma conta, três frentes"
             title="Tudo o que a clínica faz para vender, |conectado|."
             sub="O lead que chega pelo funil vira horário na agenda, a oferta feita na consulta entra no Ecossistema e o retorno volta para a fila. Nada fica em planilha."
           />
@@ -53,7 +52,6 @@ export default function Home() {
 
         <section id="ecossistema" className={SECTION}>
           <SectionHead
-            n="02" label="Ecossistema de vendas · novo"
             title="Saiba quem vende, quem dá lucro e |quanto falta|."
             sub="Painéis de meta, equipe comercial, médicos e funis de venda. Cada um minimiza quando você não precisa dele, e o aparelho lembra a sua escolha."
           />
@@ -64,7 +62,6 @@ export default function Home() {
           <div className="grid items-center gap-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,.85fr)]">
             <div>
               <SectionHead
-                n="03" label="Funis de pré-atendimento"
                 title="O paciente responde |antes| do WhatsApp."
                 sub="Perguntas que acolhem, qualificam e explicam o caso. A recepção conversa só com quem está pronto para agendar."
               />
@@ -76,7 +73,6 @@ export default function Home() {
 
         <section id="modelos" className={SECTION}>
           <SectionHead
-            n="04" label="Modelos prontos · toque para testar"
             title="Comece por um funil que |já funciona|."
             sub="Abra um modelo e responda como se fosse a paciente. É o mesmo funil que você edita e publica."
           />
@@ -84,22 +80,22 @@ export default function Home() {
         </section>
 
         <section className={SECTION}>
-          <SectionHead n="05" label="Para quem é" title="Feito para quem |atende| pacientes." center />
+          <SectionHead title="Feito para quem |atende| pacientes." center />
           <div className="mt-12"><Audience /></div>
         </section>
 
         <section className="mx-auto max-w-5xl px-6 pt-28 md:pt-40">
-          <SectionHead n="06" label="Na rotina" title="A diferença aparece |na agenda|." center />
+          <SectionHead title="A diferença aparece |na agenda|." center />
           <div className="mt-12"><Comparison /></div>
         </section>
 
         <section id="planos" className={SECTION}>
-          <SectionHead n="07" label="Planos · 7 dias grátis" title="Escolha o plano da |sua clínica|." sub="Agenda, pacientes e Ecossistema vêm em todos os planos. Muda o número de funis e de leads." center />
+          <SectionHead title="Escolha o plano da |sua clínica|." sub="Agenda, pacientes e Ecossistema vêm em todos os planos. Muda o número de funis e de leads." center />
           <div className="mt-14"><Pricing /></div>
         </section>
 
         <section id="faq" className={SECTION}>
-          <SectionHead n="08" label="Dúvidas" title="Perguntas |frequentes|." center />
+          <SectionHead title="Perguntas |frequentes|." center />
           <div className="mt-12"><Faq /></div>
         </section>
 
