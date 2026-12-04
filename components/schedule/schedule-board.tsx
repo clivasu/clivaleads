@@ -38,14 +38,32 @@ function startOfWeek(d: Date) {
 type View = "day" | "week" | "month";
 type ColorOf = (name: string) => string;
 
-export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, sales }: { demo?: boolean; storageKey?: string; initial?: ScheduleData; initialDate?: string; sales?: AgendaSales }) {
+// Área da equipe: grava pelas próprias ações (sessão do link), sem gerenciar
+// profissionais e procedimentos; o profissional vê só a coluna dele.
+export interface ScheduleApi {
+  save: typeof saveAppointment;
+  remove: typeof deleteAppointment;
+}
+export interface ScheduleRequest { key: number; draft: Partial<ApptDraft> }
+
+export function ScheduleBoard({
+  demo = true, storageKey, initial, initialDate, sales, api, canManage = true, onlyDoctorId, onOpenPatient, request,
+}: {
+  demo?: boolean; storageKey?: string; initial?: ScheduleData; initialDate?: string; sales?: AgendaSales;
+  api?: ScheduleApi; canManage?: boolean; onlyDoctorId?: string; onOpenPatient?: (id: string) => void; request?: ScheduleRequest;
+}) {
+  const saveAppt = api?.save ?? saveAppointment;
+  const removeAppt = api?.remove ?? deleteAppointment;
   // Três modos: demonstração (exemplos), banco (0012 aplicada) e navegador
   // (legado, enquanto a 0012 não estiver aplicada).
   const dbMode = !demo && Boolean(initial?.available);
   const router = useRouter();
   // Conta real começa em branco: só aparece o que a clínica cadastrar.
   const [appts, setAppts] = useState<Appt[]>(() => (demo ? seedAppointments() : dbMode ? initial!.appts : []));
-  const [docs, setDocs] = useState<Doctor[]>(demo ? seedDoctors : dbMode ? initial!.docs : []);
+  const [docs, setDocs] = useState<Doctor[]>(() => {
+    const list = demo ? seedDoctors : dbMode ? initial!.docs : [];
+    return onlyDoctorId ? list.filter((d) => d.id === onlyDoctorId) : list;
+  });
   const [procs, setProcs] = useState<Procedure[]>(demo ? seedProcedures : dbMode ? initial!.procs : []);
   const [extraPatients, setExtraPatients] = useState<Patient[]>(dbMode ? initial!.patients : []);
   const [leads, setLeads] = useState<LeadPick[]>(dbMode ? initial!.leads ?? [] : []);
@@ -55,11 +73,11 @@ export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, s
   useEffect(() => {
     if (!dbMode || !initial) return;
     setAppts(initial.appts);
-    setDocs(initial.docs);
+    setDocs(onlyDoctorId ? initial.docs.filter((d) => d.id === onlyDoctorId) : initial.docs);
     setProcs(initial.procs);
     setExtraPatients(initial.patients);
     setLeads(initial.leads ?? []);
-  }, [dbMode, initial]);
+  }, [dbMode, initial, onlyDoctorId]);
   // Outros dispositivos/usuários: atualiza ao voltar para a aba e a cada minuto.
   useEffect(() => {
     if (!dbMode) return;
@@ -116,6 +134,14 @@ export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, s
   const [now, setNow] = useState(() => new Date());
   const [dismissedNotif, setDismissedNotif] = useState<string | null>(null);
   const [tab, setTab] = useState<"cal" | "hist">("cal");
+  // Pedido de fora (ex.: "Agendar" na lista de leads) abre o novo agendamento já preenchido.
+  const lastRequest = useRef(0);
+  useEffect(() => {
+    if (!request || request.key === lastRequest.current) return;
+    lastRequest.current = request.key;
+    setTab("cal");
+    setModal({ date: iso(new Date()), ...(onlyDoctorId ? { doctorId: onlyDoctorId } : {}), ...request.draft });
+  }, [request, onlyDoctorId]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30000);
@@ -130,15 +156,16 @@ export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, s
   const visibleDoctors = docFilter === "all" ? docs : docs.filter((d) => d.id === docFilter);
 
   const filtered = useMemo(
-    () => appts.filter((a) => (procFilter.size === 0 || procFilter.has(a.procedure)) && (docFilter === "all" || a.doctorId === docFilter)),
-    [appts, procFilter, docFilter],
+    () => appts.filter((a) => (procFilter.size === 0 || procFilter.has(a.procedure)) && (docFilter === "all" || a.doctorId === docFilter)
+      && (!onlyDoctorId || a.doctorId === onlyDoctorId)),
+    [appts, procFilter, docFilter, onlyDoctorId],
   );
 
   // ------- CRUD agendamentos -------
   // Envia um agendamento ao banco (cria ou atualiza pelo id).
   const pushAppt = (a: Appt, before: Appt[]) =>
     persist(
-      () => saveAppointment({
+      () => saveAppt({
         id: a.id, doctorId: a.doctorId, patientName: patientOf(a.patientId)?.name ?? "Paciente",
         procedure: a.procedure, date: a.date, start: a.start, end: a.end, status: a.status, isReturn: a.isReturn,
       }),
@@ -160,7 +187,7 @@ export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, s
     setAppts((prev) => (d.id ? prev.map((a) => (a.id === d.id ? appt : a)) : [...prev, appt]));
     if (dbMode) {
       persist(
-        () => saveAppointment({
+        () => saveAppt({
           id: appt.id, doctorId: appt.doctorId, patientName: patient!.name, procedure: appt.procedure, date: appt.date, start: appt.start, end: appt.end,
           status: appt.status, isReturn: appt.isReturn,
           ...(d.patientId && /^[0-9a-f-]{36}$/i.test(d.patientId) ? { patientId: d.patientId } : {}),
@@ -187,7 +214,7 @@ export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, s
   const deleteAppt = (id: string) => {
     const before = appts;
     setAppts((prev) => prev.filter((a) => a.id !== id)); setSelectedId(null); setModal(null);
-    persist(() => deleteAppointment(id), () => setAppts(before));
+    persist(() => removeAppt(id), () => setAppts(before));
   };
 
   const openApptEdit = (a: Appt) => {
@@ -277,7 +304,7 @@ export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, s
           <button onClick={() => setSyncError(null)} className="text-rose-400 hover:text-rose-600" aria-label="Fechar"><X className="h-4 w-4" /></button>
         </div>
       )}
-      {dbMode && storageKey && <LocalImportBanner orgKey={storageKey} />}
+      {dbMode && storageKey && !api && <LocalImportBanner orgKey={storageKey} />}
 
       {/* tabs */}
       <div className="flex flex-wrap items-center gap-x-6 border-b px-4 sm:px-6">
@@ -358,7 +385,9 @@ export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, s
             ))}
           </div>
 
-          {docs.length === 0 ? (
+          {docs.length === 0 && !canManage ? (
+            <p className="px-6 pb-10 pt-4 text-sm text-slate-500">A clínica ainda não cadastrou profissionais na agenda.</p>
+          ) : docs.length === 0 ? (
             <AgendaSetup procedures={procs} onAddDoctor={addDoctor} onAddProcedure={addProcedure} onDeleteProcedure={deleteProcedure} />
           ) : view === "month" ? (
             <MonthGrid cursor={cursor} appts={filtered} procColorOf={procColorOf} onOpenDay={(d) => { setCursor(d); setView("day"); }} onOpenAppt={setSelectedId} />
@@ -392,6 +421,7 @@ export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, s
           onEdit={() => openApptEdit(selected)}
           sales={sales}
           demo={demo}
+          onOpenPatient={onOpenPatient}
         />
       )}
 
@@ -405,10 +435,10 @@ export function ScheduleBoard({ demo = true, storageKey, initial, initialDate, s
           onClose={() => setModal(null)}
           onSave={saveDraft}
           onDelete={modal.id ? () => deleteAppt(modal.id!) : undefined}
-          onAddDoctor={addDoctor}
-          onDeleteDoctor={deleteDoctor}
-          onAddProcedure={addProcedure}
-          onDeleteProcedure={deleteProcedure}
+          onAddDoctor={canManage ? addDoctor : undefined}
+          onDeleteDoctor={canManage ? deleteDoctor : undefined}
+          onAddProcedure={canManage ? addProcedure : undefined}
+          onDeleteProcedure={canManage ? deleteProcedure : undefined}
         />
       )}
     </div>

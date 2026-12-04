@@ -11,6 +11,8 @@ import { getBillingState, getUsage } from "@/lib/data/billing";
 import { InstallAppCard } from "@/components/settings/install-app-card";
 import { getBookingSettings } from "@/lib/data/booking";
 import { BookingSettingsForm, type ProcedureRow } from "@/components/settings/booking-settings-form";
+import { StaffAccessCard } from "@/components/settings/staff-access-card";
+import { getStaffAdmin } from "@/lib/data/staff";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,7 @@ export default async function SettingsPage() {
   const billing = await getBillingState(org.id);
   const { data: { user } } = isSupabaseConfigured ? await (await createClient()).auth.getUser() : { data: { user: null } };
   const usage = billing.enabled ? await getUsage(org.id) : null;
-  const booking = await getBookingSettings(org.id);
+  const [booking, staff] = await Promise.all([getBookingSettings(org.id), getStaffAdmin(org.id)]);
   let procedures: ProcedureRow[] = [];
   if (isSupabaseConfigured) {
     const { data } = await (await createClient()).from("schedule_procedures").select("name, duration_min, price_cents").eq("organization_id", org.id).order("name");
@@ -68,6 +70,7 @@ export default async function SettingsPage() {
           )}
           <OrgSettingsForm org={org} baseUrl={baseUrl} />
           <BookingSettingsForm initial={booking.settings} procedures={procedures} available={booking.available} />
+          <StaffAccessCard data={staff} baseUrl={baseUrl} />
           <ChangePasswordForm />
         </>
       )}

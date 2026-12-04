@@ -37,11 +37,13 @@ export function AppointmentModal({
   onClose: () => void;
   onSave: (d: ApptDraft) => void;
   onDelete?: () => void;
-  onAddDoctor: (name: string) => void;
-  onDeleteDoctor: (id: string) => void;
-  onAddProcedure: (name: string, color: string) => void;
-  onDeleteProcedure: (name: string) => void;
+  // Sem estes (área da equipe): a lista vem pronta e não aparece "Gerenciar".
+  onAddDoctor?: (name: string) => void;
+  onDeleteDoctor?: (id: string) => void;
+  onAddProcedure?: (name: string, color: string) => void;
+  onDeleteProcedure?: (name: string) => void;
 }) {
+  const canManage = Boolean(onAddDoctor && onDeleteDoctor && onAddProcedure && onDeleteProcedure);
   const [d, setD] = useState<ApptDraft>({
     patientName: initial.patientName ?? "",
     procedure: initial.procedure ?? procedures[0]?.name ?? "",
@@ -86,8 +88,8 @@ export function AppointmentModal({
   const isEdit = Boolean(initial.id);
 
   // Sem profissionais/procedimentos cadastrados: já abre o cadastro.
-  const [manageDocs, setManageDocs] = useState(doctors.length === 0);
-  const [manageProcs, setManageProcs] = useState(procedures.length === 0);
+  const [manageDocs, setManageDocs] = useState(canManage && doctors.length === 0);
+  const [manageProcs, setManageProcs] = useState(canManage && procedures.length === 0);
   // Seleciona automaticamente o que acabou de ser cadastrado.
   useEffect(() => {
     if (doctors.length && !doctors.some((x) => x.id === d.doctorId)) setD((p) => ({ ...p, doctorId: doctors[doctors.length - 1].id }));
@@ -102,12 +104,12 @@ export function AppointmentModal({
 
   const addDoc = () => {
     if (!newDoc.trim()) return;
-    onAddDoctor(newDoc.trim());
+    onAddDoctor?.(newDoc.trim());
     setNewDoc("");
   };
   const addProc = () => {
     if (!newProc.trim()) return;
-    onAddProcedure(newProc.trim(), newProcColor);
+    onAddProcedure?.(newProc.trim(), newProcColor);
     setD((prev) => ({ ...prev, procedure: newProc.trim() }));
     setNewProc("");
     setNewProcColor(PROC_COLORS[(PROC_COLORS.indexOf(newProcColor) + 1) % PROC_COLORS.length]);
@@ -177,9 +179,11 @@ export function AppointmentModal({
           <div className="mb-3">
             <div className="mb-1 flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">Procedimento</span>
-              <button type="button" onClick={() => setManageProcs((s) => !s)} className="flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700">
-                <Settings2 className="h-3.5 w-3.5" /> Gerenciar
-              </button>
+              {canManage && (
+                <button type="button" onClick={() => setManageProcs((s) => !s)} className="flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700">
+                  <Settings2 className="h-3.5 w-3.5" /> Gerenciar
+                </button>
+              )}
             </div>
             <select className={inputCls} value={d.procedure} onChange={(e) => set({ procedure: e.target.value })}>
               {procedures.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
@@ -191,7 +195,7 @@ export function AppointmentModal({
                     <div key={p.name} className="flex items-center gap-2 rounded-md bg-white px-2 py-1.5 text-sm">
                       <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: p.color }} />
                       <span className="flex-1 truncate text-slate-700">{p.name}</span>
-                      <button type="button" onClick={() => onDeleteProcedure(p.name)} disabled={procedures.length <= 1} className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30" aria-label="Remover procedimento">
+                      <button type="button" onClick={() => onDeleteProcedure?.(p.name)} disabled={procedures.length <= 1} className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30" aria-label="Remover procedimento">
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
@@ -212,9 +216,11 @@ export function AppointmentModal({
           <div className="mb-3">
             <div className="mb-1 flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">Profissional</span>
-              <button type="button" onClick={() => setManageDocs((s) => !s)} className="flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700">
-                <Settings2 className="h-3.5 w-3.5" /> Gerenciar
-              </button>
+              {canManage && (
+                <button type="button" onClick={() => setManageDocs((s) => !s)} className="flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700">
+                  <Settings2 className="h-3.5 w-3.5" /> Gerenciar
+                </button>
+              )}
             </div>
             <select className={inputCls} value={d.doctorId} onChange={(e) => set({ doctorId: e.target.value })}>
               {doctors.map((doc) => <option key={doc.id} value={doc.id}>{doc.name}</option>)}
@@ -226,7 +232,7 @@ export function AppointmentModal({
                     <div key={doc.id} className="flex items-center gap-2 rounded-md bg-white px-2 py-1.5 text-sm">
                       <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${doc.avatarColor}`}>{doc.initials}</span>
                       <span className="flex-1 truncate text-slate-700">{doc.name}</span>
-                      <button type="button" onClick={() => onDeleteDoctor(doc.id)} disabled={doctors.length <= 1} className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30" aria-label="Remover profissional">
+                      <button type="button" onClick={() => onDeleteDoctor?.(doc.id)} disabled={doctors.length <= 1} className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30" aria-label="Remover profissional">
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
