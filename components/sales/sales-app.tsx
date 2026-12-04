@@ -93,6 +93,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
   const node = sel ? nodes.find((n) => n.id === sel) ?? null : null;
   const [rulesOpen, setRulesOpen] = useState(false);
   const [editor, setEditor] = useState<{ funnel: SalesFunnel | null } | null>(null);
+  const [picker, setPicker] = useState(false); // modelos por profissão, pelo + do quadro
   const [toast, setToast] = useState<string | null>(null);
 
   /* ------------------------------- ações ------------------------------- */
@@ -147,9 +148,10 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
   const applyTemplates = async (keys: string[]) => {
     if (!local) return run(A.createTemplateFunnels(keys));
     const picked = ALL_TEMPLATES.filter((t) => keys.includes(t.key)), br = bridgePlan(picked.map((t) => t.key));
+    const tag = Date.now().toString(36);
     setData((d) => ({
       ...d,
-      funnels: picked.map((t, i) => ({ ...t.f, id: `local-${t.key}`, position: i, active: true, bridgeTo: br[t.key] ? `local-${br[t.key]}` : null })),
+      funnels: [...d.funnels, ...picked.map((t, i) => ({ ...t.f, id: `local-${tag}-${t.key}`, position: d.funnels.length + i, active: true, bridgeTo: br[t.key] ? `local-${tag}-${br[t.key]}` : null }))],
     }));
     return null;
   };
@@ -171,13 +173,18 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
     return () => { cancelAnimationFrame(t); document.body.style.overflow = prev; };
   }, [full]);
   // Esc sai da tela cheia (quando nenhum painel ou editor está aberto: o Esc fecha ele primeiro).
-  const blocking = !!(sel || rulesOpen || editor);
+  const blocking = !!(sel || rulesOpen || editor || picker);
   useEffect(() => {
     if (!full || blocking) return;
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, [full, blocking]);
-  const busy = !!(sel || rulesOpen || editor);
+  useEffect(() => {
+    if (!picker) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setPicker(false); };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, [picker]);
+  const busy = !!(sel || rulesOpen || editor || picker);
   // Atualiza do servidor a cada 30 s (pausa com painel aberto para não apagar o que está sendo editado).
   useEffect(() => {
     if (!live || local || busy || tab !== "quadro") return;
@@ -228,7 +235,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
       <div className={full ? "relative min-h-0 flex-1" : "relative"}>
         <Board ref={board} model={model} m={m} periodLabel={p.lab} storageKey={storageKey} selected={sel} live={live} hud={hudText(mToday)}
           canEdit={data.canEdit} onOpen={(id) => { setSel(id); if (id) setRulesOpen(false); }} onRules={() => { setSel(null); setRulesOpen(true); }}
-          onNewFunnel={() => setEditor({ funnel: null })} height={full ? "100%" : "max(520px, calc(100dvh - 300px))"}
+          onNewFunnel={() => setPicker(true)} height={full ? "100%" : "max(520px, calc(100dvh - 300px))"}
           expanded={full} onExpand={() => setFull((v) => !v)} />
         {node && (
           <Inspector node={node} model={model} m={m} periodLabel={p.lab} canEdit={data.canEdit || local} api={api} onClose={() => setSel(null)}
@@ -296,6 +303,17 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
           <FollowupQueue model={model} api={api} demo={local} onRules={() => { setTab("quadro"); setRulesOpen(true); }} />
           <OffRules model={model} />
         </>
+      )}
+
+      {picker && createPortal(
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4" onClick={() => setPicker(false)}>
+          <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-t-3xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Novo funil">
+            <FunnelOnboarding canEdit={data.canEdit || local} onClose={() => setPicker(false)} existing={model.funnels.map((f) => f.name)}
+              onTemplates={async (keys) => { const e = await applyTemplates(keys); if (!e) { setPicker(false); say(keys.length === 1 ? "Funil criado" : `${keys.length} funis criados`); } return e; }}
+              onBlank={() => { setPicker(false); setEditor({ funnel: null }); }} />
+          </div>
+        </div>,
+        document.body,
       )}
 
       {editor && createPortal(
