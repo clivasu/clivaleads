@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { LayoutGrid, Maximize2, Minimize2, Minus, Plus, SlidersHorizontal, Undo2 } from "lucide-react";
+import { CircleHelp, LayoutGrid, Maximize2, Minimize2, Minus, Plus, SlidersHorizontal, Undo2 } from "lucide-react";
 import { PLAN_COLOR, initials } from "@/lib/sales/config";
 import { brl, nodeStat, num, type Metrics, type Model } from "@/lib/sales/engine";
 import { CARD_TYPE, CardBody, cardTitle } from "./cards";
@@ -12,7 +12,7 @@ import s from "./sales.module.css";
 // e pacientes andando pelas linhas quando algo acontece hoje.
 
 export type Hop = [string, string];
-export interface BoardHandle { animate: (hops: Hop[], name: string, color: string) => void; fit: () => void }
+export interface BoardHandle { animate: (hops: Hop[], name: string, color: string) => void; fit: () => void; focus: (id: string) => void }
 
 const EDGE_CLASS: Record<BoardEdge["k"], string> = { flow: s.eFlow, bridge0: s.eFlow, yes: s.eYes, no: s.eNo, reheat: s.eReheat, loop: s.eLoop, bridge: s.eBridge, plan: s.ePlan };
 const MARK: Record<string, string> = { flow: "#94a3b8", yes: "#059669", no: "#e11d48", ora: "#ea580c", loop: "#0d9488", plan: PLAN_COLOR };
@@ -34,10 +34,11 @@ interface Props {
   height: string;
   expanded: boolean;
   onExpand: () => void;
+  onTour?: () => void;
 }
 
 export const Board = forwardRef<BoardHandle, Props>(function Board(
-  { model, m, periodLabel, storageKey, selected, live, hud, canEdit, onOpen, onRules, onNewFunnel, height, expanded, onExpand }, ref,
+  { model, m, periodLabel, storageKey, selected, live, hud, canEdit, onOpen, onRules, onNewFunnel, height, expanded, onExpand, onTour }, ref,
 ) {
   const base = useMemo(() => layout(model), [model]);
   const posKey = `cliva-eco-pos:${storageKey}`;
@@ -50,6 +51,8 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
 
   const nodes = useMemo(() => base.nodes.map((n) => (pos[n.id] ? { ...n, x: pos[n.id][0], y: pos[n.id][1] } : n)), [base, pos]);
   const nm = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  const nmRef = useRef(nm);
+  nmRef.current = nm;
   const laneOf = useCallback((f?: string) => Math.max(0, model.funnels.findIndex((x) => x.id === f)), [model]);
   const geoms = useMemo(() => base.edges.map((e) => ({ e, g: geom(e, nm, laneOf) })).filter((x): x is { e: BoardEdge; g: Geom } => !!x.g), [base, nm, laneOf]);
 
@@ -58,6 +61,8 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
   const Vref = useRef(V);
   Vref.current = V;
   const [size, setSize] = useState({ w: 800, h: 600 });
+  // câmera deslizando até um card (tour); qualquer gesto da pessoa corta o deslize
+  const [glide, setGlide] = useState(false);
 
   // Enquadra tudo o que está desenhado (faixas e cards, inclusive os arrastados).
   const fit = useCallback(() => {
@@ -94,6 +99,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
     const el = cv.current; if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      setGlide(false);
       const r = el.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
       else setV((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }));
@@ -108,6 +114,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
   const [panning, setPanning] = useState(false);
   const onDown = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest("[data-ui]")) return;
+    setGlide(false);
     const el = cv.current!; el.setPointerCapture(e.pointerId);
     ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.current.size === 2) {
@@ -184,6 +191,15 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
   useEffect(() => { if (fitTick) fit(); }, [fitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   useImperativeHandle(ref, () => ({
     fit,
+    focus(id) {
+      const el = cv.current, n = nmRef.current.get(id);
+      if (!el || !n) return;
+      const W = el.clientWidth, H = el.clientHeight;
+      const z = clamp(Math.min((W * 0.6) / n.w, (H * 0.42) / n.h, W < 640 ? 0.75 : 1), 0.35, 1);
+      setGlide(!REDUCED);
+      // no celular o cartão do tour fica embaixo: o card sobe para o terço de cima
+      setV({ z, x: W / 2 - (n.x + n.w / 2) * z, y: H * (W < 640 ? 0.18 : 0.36) - (n.y + n.h / 2) * z });
+    },
     animate(hops, name, color) {
       if (REDUCED || !tokLayer.current || toks.current.length > 14) return;
       const ok = hops.filter(([a, b]) => gRef.current.some((x) => x.e.from === a && x.e.to === b));
@@ -226,8 +242,8 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
   const btn = "flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100";
   return (
     <div ref={cv} className={`${s.board} ${panning ? s.panning : ""}`} style={{ height }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-      role="application" aria-label="Quadro do ecossistema de funis">
-      <div className={s.world} style={{ transform: `translate(${V.x}px,${V.y}px) scale(${V.z})` }}>
+      role="application" aria-label="Quadro do ecossistema de funis" data-tour="board">
+      <div className={s.world} style={{ transform: `translate(${V.x}px,${V.y}px) scale(${V.z})`, transition: glide ? "transform .6s cubic-bezier(.2,.7,.2,1)" : undefined }}>
         {model.funnels.map((f, i) => (
           <div key={f.id} className={s.lane} style={{ ["--c" as string]: f.color, transform: `translate(${LANE_X}px,${laneY(i)}px)`, width: LANE_W, height: LANE_H }}>
             <h2>{f.name}</h2>
@@ -273,14 +289,15 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
       </div>
 
       {/* ferramentas */}
-      <div data-ui className="absolute left-3 top-3 flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+      <div data-ui data-tour="tools" className="absolute left-3 top-3 flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
         <button type="button" className={btn} onClick={onRules} title="Regras de follow-up e venda" aria-label="Regras de follow-up e venda"><SlidersHorizontal className="h-5 w-5" /></button>
         {canEdit && <button type="button" className={btn} onClick={onNewFunnel} title="Novo funil" aria-label="Novo funil"><Plus className="h-5 w-5" /></button>}
         <button type="button" className={btn} onClick={() => { setHistory((h) => [...h.slice(-30), pos]); savePos({}); setFitTick((t) => t + 1); }} title="Organizar os cards" aria-label="Organizar os cards"><LayoutGrid className="h-5 w-5" /></button>
         <button type="button" className={btn} disabled={!history.length} onClick={() => { const last = history[history.length - 1]; if (last) { savePos(last); setHistory((h) => h.slice(0, -1)); } }} title="Desfazer" aria-label="Desfazer movimento"><Undo2 className={`h-5 w-5 ${history.length ? "" : "opacity-30"}`} /></button>
+        {onTour && <button type="button" className={btn} onClick={onTour} title="Como funciona o ecossistema" aria-label="Como funciona o ecossistema"><CircleHelp className="h-5 w-5" /></button>}
       </div>
 
-      <div data-ui className="absolute bottom-3 left-3 max-w-[min(520px,calc(100%-24px))] rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm shadow-sm">
+      <div data-ui data-tour="hud" className="absolute bottom-3 left-3 max-w-[min(520px,calc(100%-24px))] rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm shadow-sm">
         <div className="flex items-center gap-2">
           <span className={`h-2.5 w-2.5 flex-none rounded-full ${live ? "bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,.22)]" : "bg-slate-300"}`} />
           <b className="text-slate-900">{live ? "Ao vivo" : "Pausado"}</b>

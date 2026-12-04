@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Pause, Play, RotateCcw, X } from "lucide-react";
 import { RULE_META } from "@/lib/sales/config";
 import { brl, dLab, num, stepOf, type Ev, type Model } from "@/lib/sales/engine";
 import type { BoardHandle, Hop } from "./board";
@@ -50,18 +50,22 @@ export function Replay({ model, board, hops, onClose }: {
   // Hoje, se já tem movimento; senão o último dia com movimento.
   const [day, setDay] = useState(() => (days.find(([d, c]) => d === model.today && c >= 6) ?? days.find(([d]) => d < model.today) ?? days[0])?.[0] ?? model.today);
   const [run, setRun] = useState(0);
+  // recolhido: vira uma pílula pequena e o dia continua passando no quadro
+  const [min, setMin] = useState(false);
   return (
-    <ReplayRun key={`${day}:${run}`} model={model} board={board} hops={hops} day={day} days={days}
+    <ReplayRun key={`${day}:${run}`} model={model} board={board} hops={hops} day={day} days={days} min={min} onMin={setMin}
       onDay={setDay} onRestart={() => setRun((r) => r + 1)} onClose={onClose} />
   );
 }
 
-function ReplayRun({ model, board, hops, day, days, onDay, onRestart, onClose }: {
+function ReplayRun({ model, board, hops, day, days, min, onMin, onDay, onRestart, onClose }: {
   model: Model;
   board: React.RefObject<BoardHandle | null>;
   hops: (e: Ev) => Hop[];
   day: number;
   days: [number, number][];
+  min: boolean;
+  onMin: (v: boolean) => void;
   onDay: (d: number) => void;
   onRestart: () => void;
   onClose: () => void;
@@ -121,6 +125,28 @@ function ReplayRun({ model, board, hops, day, days, onDay, onRestart, onClose }:
   const dayName = (d: number) => (d === model.today ? "Hoje" : d === model.today - 1 ? "Ontem" : dLab(d));
   const title = day === model.today ? "hoje" : day === model.today - 1 ? "ontem" : `o dia ${dLab(day)}`;
 
+  if (min) return (
+    <div data-ui className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 py-1 pl-3 pr-1 shadow-md backdrop-blur"
+      role="region" aria-label="Reviver o dia (recolhido)">
+      <span className={`h-2 w-2 rounded-full ${playing ? "animate-pulse bg-violet-500" : "bg-slate-300"}`} />
+      <span className="ml-1 text-sm font-semibold tabular-nums text-slate-800">{hhmm(clock)}</span>
+      <span className="relative mx-2 h-1 w-14 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+        <span className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-teal-400 to-violet-500" style={{ width: `${pct}%` }} />
+      </span>
+      {ended ? (
+        <button type="button" onClick={onRestart} className="flex h-8 w-8 items-center justify-center rounded-full text-violet-700 hover:bg-violet-50" aria-label="Reviver de novo"><RotateCcw className="h-4 w-4" /></button>
+      ) : (
+        <button type="button" onClick={() => setPlaying((p) => !p)} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100" aria-label={playing ? "Pausar" : "Continuar"}>
+          {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        </button>
+      )}
+      <button type="button" onClick={() => onMin(false)} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100" aria-label="Mostrar o painel do Reviver" title="Mostrar">
+        <ChevronDown className="h-4 w-4" />
+      </button>
+      <button type="button" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100" aria-label="Fechar e voltar ao ao vivo"><X className="h-4 w-4" /></button>
+    </div>
+  );
+
   return (
     <div data-ui className="absolute right-3 top-3 z-10 w-[min(330px,calc(100%-24px))] rounded-2xl border border-slate-200 bg-white/95 p-3.5 shadow-lg backdrop-blur"
       role="region" aria-label="Reviver o dia">
@@ -129,9 +155,14 @@ function ReplayRun({ model, board, hops, day, days, onDay, onRestart, onClose }:
           <span className={`h-2.5 w-2.5 rounded-full ${playing ? "animate-pulse bg-violet-500" : "bg-slate-300"}`} />
           Revivendo {title}
         </span>
-        <button type="button" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Fechar e voltar ao ao vivo">
-          <X className="h-4 w-4" />
-        </button>
+        <span className="flex items-center gap-0.5">
+          <button type="button" onClick={() => onMin(true)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Esconder o painel (o dia continua passando)" title="Esconder">
+            <ChevronUp className="h-4 w-4" />
+          </button>
+          <button type="button" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Fechar e voltar ao ao vivo">
+            <X className="h-4 w-4" />
+          </button>
+        </span>
       </div>
 
       <div className="mt-2 flex items-end justify-between">
