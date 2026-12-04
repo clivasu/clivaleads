@@ -25,6 +25,9 @@ begin
   where lower(u.email) = lower(v_email)
   order by o.created_at limit 1;
   if v_org is null then raise exception 'Conta % não encontrada.', v_email; end if;
+  if to_regclass('cliva_demo.cfg') is not null then
+    raise exception 'O ao vivo está ligado: rode demo_ao_vivo_remove.sql antes de remover a clínica de demonstração.';
+  end if;
 
   select coalesce(array_agg(id), '{}') into v_fid from public.sales_funnels
   where organization_id = v_org and name in ('Funil Emagrecimento e Metabolismo', 'Funil Prótese Mamária', 'Funil Pele e Rejuvenescimento',

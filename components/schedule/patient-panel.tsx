@@ -12,7 +12,7 @@ import { SalesOfferBox } from "./sales-offer-box";
 const STATUS_ORDER: Status[] = ["registered", "confirmed", "in_progress", "done", "cancelled"];
 
 export function PatientPanel({
-  appt, patient, doctor, procColorOf, onClose, onStatus, onEdit, sales, demo = false,
+  appt, patient, doctor, procColorOf, onClose, onStatus, onEdit, sales, demo = false, onOpenPatient,
 }: {
   appt: Appt;
   patient: Patient;
@@ -23,6 +23,7 @@ export function PatientPanel({
   onEdit: () => void;
   sales?: AgendaSales;
   demo?: boolean;
+  onOpenPatient?: (id: string) => void; // área da equipe: ficha dentro da própria área
 }) {
   const colorOf = procColorOf ?? procColor;
   const color = colorOf(appt.procedure);
@@ -63,7 +64,12 @@ export function PatientPanel({
             ))}
             {patient.since && <Badge className="bg-slate-100 text-slate-500">Paciente desde {new Date(patient.since).getFullYear()}</Badge>}
           </div>
-          {/^[0-9a-f-]{36}$/i.test(patient.id) && (
+          {/^[0-9a-f-]{36}$/i.test(patient.id) && onOpenPatient && (
+            <button type="button" onClick={() => onOpenPatient(patient.id)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
+              <FileText className="h-4 w-4" /> Abrir ficha
+            </button>
+          )}
+          {/^[0-9a-f-]{36}$/i.test(patient.id) && !onOpenPatient && (
             <Link href={`/patients/${patient.id}`} className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
               <FileText className="h-4 w-4" /> Abrir ficha completa
             </Link>
