@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, MessageCircle } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, ChevronUp, MessageCircle } from "lucide-react";
 import { BRIDGE_SOURCE, NO_SOURCE, PLAN_COLOR, REASON_TIPS, RULE_META, STEP_LABEL, fillMsg, firstName, initials } from "@/lib/sales/config";
-import { actions, brl, cohort, delta, vs, mLab, num, pct, singleMessage, stepOf, type Life, type Metrics, type Model, type Period } from "@/lib/sales/engine";
+import { actions, brl, cohort, delta, kbrl, vs, mLab, num, pct, singleMessage, stepOf, type Life, type Metrics, type Model, type Period } from "@/lib/sales/engine";
+import type { GoalView } from "@/lib/sales/insights";
 import type { SalesFunnel } from "@/lib/sales/types";
 import { Spark } from "./cards";
 import { Legend, Sankey, StackChart } from "./charts";
@@ -98,16 +99,42 @@ function kpis(model: Model, m: Metrics, pv: Metrics | null): Kpi[] {
 }
 
 // Painel em cima do quadro: frase do período e os 6 números principais.
-export function DashboardStrip({ model, m, pv, p, compact }: { model: Model; m: Metrics; pv: Metrics | null; p: Period; compact?: boolean }) {
+// Minimizado, vira uma faixa com o faturamento do período e a meta.
+export function DashboardStrip({ model, m, pv, p, compact, goal, min, onMin }: {
+  model: Model; m: Metrics; pv: Metrics | null; p: Period; compact?: boolean; goal?: GoalView | null; min?: boolean; onMin?: (v: boolean) => void;
+}) {
   const sm = compact ? "max-md:hidden" : ""; // na tela cheia do celular, só os números
   const best = model.funnels.map((f) => ({ f, F: m.F[f.id] })).sort((a, b) => b.F.ph - a.F.ph).find((x) => x.F.rev > 0);
+  const toggle = onMin && (
+    <button type="button" onClick={() => onMin(!min)} aria-expanded={!min} aria-label={min ? "Mostrar painel" : "Minimizar painel"} title={min ? "Mostrar painel" : "Minimizar painel"}
+      className="flex h-8 flex-none items-center gap-1 rounded-full bg-white/15 px-2.5 text-xs font-semibold text-white ring-1 ring-white/25 hover:bg-white/25">
+      {min ? <><span className="hidden sm:inline">Mostrar</span><ChevronDown className="h-4 w-4" /></> : <><span className="hidden sm:inline">Minimizar</span><ChevronUp className="h-4 w-4" /></>}
+    </button>
+  );
+  if (min) {
+    return (
+      <section className="flex flex-none items-center gap-3 rounded-2xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-500 px-4 py-2 text-white shadow-md">
+        <p className="min-w-0 flex-1 truncate text-sm">
+          <b className="font-extrabold">{brl(m.rev)}</b> <span className="text-white/85">{p.inl}</span>
+          <span className="ml-1.5 hidden align-middle sm:inline"><Pill d={pv ? delta(m.rev, pv.rev) : null} light /></span>
+          {goal && <span className="text-white/90"> · <b className="text-white">{pct(goal.progress)}</b> da meta de {kbrl(goal.target)} em {mLab(goal.targetMi)}</span>}
+        </p>
+        {goal && <span className="hidden h-2 w-28 flex-none overflow-hidden rounded-full bg-white/25 md:block"><i className="block h-full rounded-full bg-white" style={{ width: `${Math.min(100, goal.progress * 100)}%` }} /></span>}
+        {toggle}
+      </section>
+    );
+  }
   return (
     <section className={`flex-none rounded-3xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-500 ${compact ? "p-2 md:px-5 md:py-4" : "px-5 py-4"} text-white shadow-md`}>
-      <p className={`text-sm text-white/90 md:text-base ${sm}`}>
-        <b className="font-extrabold text-white">{brl(m.rev)} de faturamento {p.inl}{vs(pv ? delta(m.rev, pv.rev) : null, p.cmp)}</b>
-        {best ? <span className="hidden lg:inline">. O {best.f.name} lidera em lucro por hora, com {brl(best.F.ph)}</span> : null}
-        {m.single.length ? <span className="hidden xl:inline">. {brl(m.opp)} parados em quem comprou um procedimento só</span> : null}.
-      </p>
+      <div className="flex items-start gap-3">
+        <p className={`min-w-0 flex-1 text-sm text-white/90 md:text-base ${sm}`}>
+          <b className="font-extrabold text-white">{brl(m.rev)} de faturamento {p.inl}{vs(pv ? delta(m.rev, pv.rev) : null, p.cmp)}</b>
+          {goal ? <span className="hidden md:inline">. {pct(goal.progress)} da meta de {kbrl(goal.target)} por mês em {mLab(goal.targetMi)}</span> : null}
+          {best ? <span className="hidden lg:inline">. O {best.f.name} lidera em lucro por hora, com {brl(best.F.ph)}</span> : null}
+          {m.single.length && !goal ? <span className="hidden xl:inline">. {brl(m.opp)} parados em quem comprou um procedimento só</span> : null}.
+        </p>
+        {toggle && <span className={sm}>{toggle}</span>}
+      </div>
       <div className={`grid gap-2 sm:grid-cols-3 xl:grid-cols-6 ${compact ? "grid-cols-3 md:mt-3" : "mt-3 grid-cols-2"}`}>
         {kpis(model, m, pv).map(([l, v, d, sr, sub]) => (
           <div key={l} className={`min-w-0 rounded-2xl ring-1 ring-white/20 ${compact ? "px-2 py-1.5 md:px-3 md:py-2.5" : "px-3 py-2.5"}`} style={{ background: "rgba(255,255,255,.12)" }}>

@@ -231,7 +231,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
         {model.funnels.map((f, i) => (
           <div key={f.id} className={s.lane} style={{ ["--c" as string]: f.color, transform: `translate(${LANE_X}px,${laneY(i)}px)`, width: LANE_W, height: LANE_H }}>
             <h2>{f.name}</h2>
-            <p>Porta de entrada: {f.steps.find((x) => x.kind === "entry")?.procedure}</p>
+            <p>{(() => { const dr = f.professionalId && model.pros.find((x) => x.id === f.professionalId); return dr ? `${dr.name} · ` : ""; })()}Porta de entrada: {f.steps.find((x) => x.kind === "entry")?.procedure}</p>
           </div>
         ))}
         <svg className={s.edges} width="3600" height={Math.max(3000, b.h + 800)} aria-hidden="true">

@@ -6,6 +6,7 @@ import { RULE_META, initials } from "@/lib/sales/config";
 import { followupQueue, nodeStat, num, type Metrics, type Model, type QueueItem } from "@/lib/sales/engine";
 import { RULE_KEYS, type RuleKey } from "@/lib/sales/types";
 import { RuleForm, waLink, type SalesApi } from "./inspector";
+import { SellerPicker, useSellerChoice } from "./seller-pick";
 
 // Fila do dia: quem cada regra manda chamar agora, com a mensagem pronta.
 export function FollowupQueue({ model, api, demo, onRules }: { model: Model; api: SalesApi; demo: boolean; onRules: () => void }) {
@@ -16,10 +17,11 @@ export function FollowupQueue({ model, api, demo, onRules }: { model: Model; api
   const groups = RULE_KEYS.map((r) => ({ r, list: items.filter((x) => x.rule === r && !done.has(x.key)) }));
   const total = groups.reduce((a, g) => a + g.list.length, 0);
   const shown = groups.filter((g) => g.list.length && (only === "all" || g.r === only));
+  const [seller, setSeller] = useSellerChoice(model.team);
 
   const mark = async (it: QueueItem) => {
     setDone((s) => new Set(s).add(it.key));
-    const e = await api.logFollowup(it.patientId, it.name, it.rule);
+    const e = await api.logFollowup(it.patientId, it.name, it.rule, seller);
     if (e) { setErr(e); setDone((s) => { const n = new Set(s); n.delete(it.key); return n; }); }
   };
 
@@ -37,6 +39,7 @@ export function FollowupQueue({ model, api, demo, onRules }: { model: Model; api
           <Chip on={only === "all"} onClick={() => setOnly("all")}>Todas · {total}</Chip>
           {groups.filter((g) => g.list.length).map((g) => <Chip key={g.r} on={only === g.r} onClick={() => setOnly(g.r)}>{RULE_META[g.r].name} · {g.list.length}</Chip>)}
         </div>
+        {model.team.length > 0 && <div className="mt-4 border-t border-slate-100 pt-3"><SellerPicker team={model.team} value={seller} onChange={setSeller} label="Quem está enviando" /></div>}
         {err && <p className="mt-3 text-sm text-rose-600" role="alert">{err}</p>}
       </section>
 

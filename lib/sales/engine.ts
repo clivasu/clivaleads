@@ -1,5 +1,5 @@
 import { BRIDGE_SOURCE, NO_SOURCE, REASON_MSG, REASON_TIPS, RULE_META, defaultRules, fillMsg, firstName, normProc } from "./config";
-import type { FollowupLog, OfferKind, PlanConfig, PlanMember, RuleConfig, RuleKey, SalesData, SalesFunnel, SalesStep, StepKind } from "./types";
+import type { FollowupLog, OfferKind, PlanConfig, PlanMember, RuleConfig, RuleKey, SalesData, SalesFunnel, SalesGoal, SalesPro, SalesSeller, SalesStep, StepKind } from "./types";
 
 // Motor do ecossistema de funis: transforma agenda, ofertas, plano e envios
 // em eventos por dia e calcula os números de qualquer período.
@@ -40,6 +40,8 @@ export interface Ev {
   r?: string;     // motivo do não
   to?: string;    // ponte: funil de destino
   via?: string;
+  pr?: string;    // médico (profissional da Agenda)
+  sl?: string;    // quem vendeu ou enviou (equipe de vendas)
 }
 
 export interface Person { key: string; id: string | null; name: string; phone: string; source: string }
@@ -64,6 +66,12 @@ export interface Model {
   logs: { p: string; rule: RuleKey; d: number }[];
   unmatched: { procedure: string; n: number }[];
   topSources: Map<string, string[]>; // origens mais comuns por funil
+  team: SalesSeller[];
+  pros: SalesPro[];
+  goal: SalesGoal | null;
+  books: { d: number; sl: string; p: string; pr: string }[]; // horários marcados pela equipe (dia em que marcou)
+  booked: Map<number, number>; // mês → valor da agenda já marcada (atendimentos futuros)
+  bookedN: Map<number, number>; // mês → horários futuros marcados
 }
 
 export const stepOf = (f: SalesFunnel, k: StepKind): SalesStep | undefined => f.steps.find((s) => s.kind === k);
@@ -109,12 +117,20 @@ export function buildModel(data: SalesData): Model {
   let firstDay = today;
 
   const appts = [...data.appts].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const apptPro = new Map<string, string>();
+  const books: Model["books"] = [];
+  const booked = new Map<number, number>(), bookedN = new Map<number, number>();
   for (const a of appts) {
-    const t = Date.parse(a.at), d = dayOf(a.at), p = person(a.patientId, a.patientName);
+    const t = Date.parse(a.at), d = dayOf(a.at), p = person(a.patientId, a.patientName), pr = a.professionalId ?? "";
+    if (pr) apptPro.set(a.id, pr);
     if (a.status === "cancelled") { if (t <= now && d >= today - 3) cancelled.push({ p, d, procedure: a.procedure }); continue; }
+    if (a.bookedBy && a.createdAt) { const bd = dayOf(a.createdAt); if (bd <= today) books.push({ d: bd, sl: a.bookedBy, p, pr }); }
     if (t > now) {
       if (!future.has(p)) future.set(p, d);
       if (d <= today + 7) upcoming.push({ p, d, procedure: a.procedure });
+      bookedN.set(monthOf(d), (bookedN.get(monthOf(d)) ?? 0) + 1);
+      const fm = pm.get(normProc(a.procedure));
+      if (fm && !a.isReturn) { const st = stepOf(byId.get(fm.f)!, fm.k); if (st) booked.set(monthOf(d), (booked.get(monthOf(d)) ?? 0) + st.price); }
       continue;
     }
     firstDay = Math.min(firstDay, d);
@@ -122,8 +138,9 @@ export function buildModel(data: SalesData): Model {
     const src = people.get(p)!.source;
     const m = pm.get(normProc(a.procedure));
     if (!m) {
-      unmatched.set(a.procedure, (unmatched.get(a.procedure) ?? 0) + 1);
-      ev.push({ d, p, f: lastFunnel.get(p) ?? "", k: "visit", n: "visit", v: 0, c: 0, m: 0, s: src });
+      // Retorno ou sessão de pacote fora dos funis é visita normal, sem aviso.
+      if (!a.isReturn) unmatched.set(a.procedure, (unmatched.get(a.procedure) ?? 0) + 1);
+      ev.push({ d, p, f: lastFunnel.get(p) ?? "", k: "visit", n: "visit", v: 0, c: 0, m: 0, s: src, pr });
       continue;
     }
     const f = byId.get(m.f)!, st = stepOf(f, m.k)!;
@@ -136,27 +153,29 @@ export function buildModel(data: SalesData): Model {
         fs.push(f.id); funnelsOf.set(p, fs);
         const s = bridged ? BRIDGE_SOURCE : src;
         entrySrc.set(`${p}|${f.id}`, s);
-        ev.push({ d, p, f: f.id, k: "entry", n: "entry", v: st.price, c: st.cost, m: st.minutes, s });
+        ev.push({ d, p, f: f.id, k: "entry", n: "entry", v: st.price, c: st.cost, m: st.minutes, s, pr });
       } else {
-        ev.push({ d, p, f: f.id, k: "return", n: "ret", v: st.price, c: st.cost, m: st.minutes, s: entrySrc.get(`${p}|${f.id}`) ?? src });
+        ev.push({ d, p, f: f.id, k: "return", n: "ret", v: st.price, c: st.cost, m: st.minutes, s: entrySrc.get(`${p}|${f.id}`) ?? src, pr });
       }
     } else {
       const hit = acc.get(`${p}|${f.id}|${m.k}`)?.find((x) => !x.used && x.d <= d && x.d >= d - 180);
-      if (hit) { hit.used = true; ev.push({ d, p, f: f.id, k: "visit", n: "visit", v: 0, c: 0, m: 0, s: src }); }
+      // Execução marcada como retorno (venda feita antes do período registrado) é visita, sem receita.
+      if (hit || a.isReturn) { if (hit) hit.used = true; ev.push({ d, p, f: f.id, k: "visit", n: "visit", v: 0, c: 0, m: 0, s: src, pr }); }
       else {
         if (!fs.includes(f.id)) { fs.push(f.id); funnelsOf.set(p, fs); entrySrc.set(`${p}|${f.id}`, src); }
-        ev.push({ d, p, f: f.id, k: "direct", n: m.k, a: true, v: st.price, c: st.cost, m: st.minutes, s: entrySrc.get(`${p}|${f.id}`) ?? src });
+        ev.push({ d, p, f: f.id, k: "direct", n: m.k, a: true, v: st.price, c: st.cost, m: st.minutes, s: entrySrc.get(`${p}|${f.id}`) ?? src, pr });
       }
     }
     lastFunnel.set(p, f.id);
   }
 
   for (const o of data.offers) {
-    if (!byId.has(o.funnelId)) continue;
+    if (!byId.has(o.funnelId) || Date.parse(o.at) > now) continue; // oferta com data futura aparece quando chegar a hora
     const p = person(o.patientId, o.patientName), d = dayOf(o.at);
     const s = entrySrc.get(`${p}|${o.funnelId}`) ?? people.get(p)!.source;
     firstDay = Math.min(firstDay, d);
-    ev.push({ d, p, f: o.funnelId, k: "offer", n: o.kind, a: o.accepted, v: o.accepted ? o.price : 0, c: o.accepted ? o.cost : 0, m: o.accepted ? o.minutes : 0, s, via: o.via });
+    const pr = (o.appointmentId && apptPro.get(o.appointmentId)) || byId.get(o.funnelId)!.professionalId || "";
+    ev.push({ d, p, f: o.funnelId, k: "offer", n: o.kind, a: o.accepted, v: o.accepted ? o.price : 0, c: o.accepted ? o.cost : 0, m: o.accepted ? o.minutes : 0, s, via: o.via, pr, sl: o.sellerId ?? "" });
     if (o.reason) ev.push({ d, p, f: o.funnelId, k: "reason", n: "reason", r: o.reason, v: 0, c: 0, m: 0, s });
     if (!funnelsOf.get(p)?.length) { funnelsOf.set(p, [o.funnelId]); lastFunnel.set(p, o.funnelId); }
   }
@@ -167,9 +186,10 @@ export function buildModel(data: SalesData): Model {
   const logs: Model["logs"] = [];
   for (const l of data.followups as FollowupLog[]) {
     const p = person(l.patientId, l.patientName), d = dayOf(l.at);
+    if (Date.parse(l.at) > now) continue; // envio agendado para depois
     logs.push({ p, rule: l.rule, d });
     const back = (visits.get(p) ?? []).some((v) => v > d && v <= d + 30);
-    ev.push({ d, p, f: lastFunnel.get(p) ?? funnelsOf.get(p)?.[0] ?? "", k: "fu", n: l.rule, a: back, v: 0, c: 0, m: 0, s: people.get(p)!.source });
+    ev.push({ d, p, f: lastFunnel.get(p) ?? funnelsOf.get(p)?.[0] ?? "", k: "fu", n: l.rule, a: back, v: 0, c: 0, m: 0, s: people.get(p)!.source, sl: l.sellerId ?? "" });
   }
 
   const plan = data.plan;
@@ -206,6 +226,7 @@ export function buildModel(data: SalesData): Model {
     plan, members: data.members, rules, logs,
     unmatched: [...unmatched.entries()].map(([procedure, n]) => ({ procedure, n })).sort((a, b) => b.n - a.n),
     topSources,
+    team: data.team ?? [], pros: data.pros ?? [], goal: data.goal ?? null, books, booked, bookedN,
   };
 }
 
@@ -246,6 +267,12 @@ export interface FunnelStat {
   rev: number; cost: number; min: number; profit: number; ph: number; np: number; ticket: number; ent: number;
   ser: number[]; steps: StepStat[]; hot: OfferKind | null; nos: number; pts: Set<string>;
 }
+// Por médico: atendimentos (cada horário atendido), faturamento e lucro dos funis.
+export interface ProStat { n: number; pts: Set<string>; rev: number; cost: number; min: number; offers: number; acc: number; ent: number }
+// Por pessoa da equipe: ofertas, vendas, follow-ups, horários marcados e pacientes atendidas.
+export interface SelStat { offers: number; acc: number; sold: number; soldCost: number; viaFu: number; fu: number; fuBack: number; books: number; touch: Set<string> }
+export const emptySel = (): SelStat => ({ offers: 0, acc: 0, sold: 0, soldCost: 0, viaFu: 0, fu: 0, fuBack: 0, books: 0, touch: new Set() });
+
 export interface Life { p: string; first: number; last: number; prod: Set<string>; spent: number; days: Set<number>; plan: boolean; f: string; reason: string | null }
 export interface Metrics {
   from: number; to: number; B: Buckets;
@@ -261,6 +288,8 @@ export interface Metrics {
   ser: { rev: number[]; profit: number[]; min: number[]; plan: number[]; pts: number[] };
   life: Map<string, Life>;
   single: Life[]; gone: Life[]; elig: Life[]; opp: number;
+  pro: Record<string, ProStat>;
+  sel: Record<string, SelStat>;
 }
 
 const Z = (n: number) => new Array<number>(n).fill(0);
@@ -271,7 +300,10 @@ export function metrics(model: Model, from: number, to: number): Metrics {
     from, to, B, rev: 0, cost: 0, min: 0, profit: 0, ph: 0, ticket: 0, pts: 0, newp: 0, ret: 0, retRate: 0, retp: new Set(), act: new Set(),
     node: {}, F: {}, reasons: {}, src: {}, br: {}, pjf: {}, planJoin: 0, planRev: 0, planC: 0, planM: 0, planPh: 0, planActive: 0, mrr: 0,
     ser: { rev: Z(B.n), profit: Z(B.n), min: Z(B.n), plan: Z(B.n), pts: [] }, life: new Map(), single: [], gone: [], elig: [], opp: 0,
+    pro: {}, sel: {},
   };
+  const proS = (k: string) => r.pro[k] ?? (r.pro[k] = { n: 0, pts: new Set(), rev: 0, cost: 0, min: 0, offers: 0, acc: 0, ent: 0 });
+  const selS = (k: string) => r.sel[k] ?? (r.sel[k] = emptySel());
   for (const f of model.funnels) {
     r.F[f.id] = { rev: 0, cost: 0, min: 0, profit: 0, ph: 0, np: 0, ticket: 0, ent: 0, ser: Z(B.n), steps: [], hot: null, nos: 0, pts: new Set() };
     r.pjf[f.id] = 0;
@@ -296,6 +328,18 @@ export function metrics(model: Model, from: number, to: number): Metrics {
     if (e.d < from) continue;
     const b = B.ix(e.d);
     const F = e.f ? r.F[e.f] : undefined;
+    if (e.pr) {
+      const P = proS(e.pr);
+      if (e.k === "entry" || e.k === "return" || e.k === "direct" || e.k === "visit") { P.n++; P.pts.add(e.p); if (e.k === "entry") P.ent++; }
+      if (e.v && e.k !== "plan") { P.rev += e.v; P.cost += e.c; P.min += e.m; }
+      if (e.k === "offer") { P.offers++; if (e.a) P.acc++; }
+    }
+    if (e.sl !== undefined && (e.k === "offer" || e.k === "fu")) {
+      const S = selS(e.sl);
+      S.touch.add(`${e.p}|${e.d}`);
+      if (e.k === "offer") { S.offers++; if (e.a) { S.acc++; S.sold += e.v; S.soldCost += e.c; if (e.via === "followup") S.viaFu += e.v; } }
+      else { S.fu++; if (e.a) S.fuBack++; }
+    }
     if (e.v) {
       r.rev += e.v; r.cost += e.c; r.min += e.m;
       r.ser.rev[b] += e.v; r.ser.profit[b] += e.v - e.c; r.ser.min[b] += e.m;
@@ -328,6 +372,7 @@ export function metrics(model: Model, from: number, to: number): Metrics {
       case "plan": r.retp.add(e.p); break;
     }
   }
+  for (const bk of model.books) if (bk.d >= from && bk.d < to) { const S = selS(bk.sl); S.books++; S.touch.add(`${bk.p}|${bk.d}`); }
   r.ser.pts = ptsB.map((s) => s.size);
   r.profit = r.rev - r.cost; r.pts = r.act.size; r.ph = r.min ? r.profit / (r.min / 60) : 0; r.ticket = r.pts ? r.rev / r.pts : 0;
   for (const f of model.funnels) {

@@ -3,16 +3,17 @@
 import { useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { FUNNEL_COLORS, PROFESSIONS, STEP_LABEL, templatesOf } from "@/lib/sales/config";
-import type { SalesFunnel, SalesStep, StepKind } from "@/lib/sales/types";
+import type { SalesFunnel, SalesPro, SalesStep, StepKind } from "@/lib/sales/types";
 
 const input = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-400 focus:outline-none";
 const blank = (kind: StepKind): SalesStep => ({ kind, procedure: "", price: 0, cost: 0, minutes: 60 });
 
 // Criar ou editar um funil: nome, código da pulseira, cor, prazo de retorno, ponte e etapas.
-export function FunnelEditor({ funnel, funnels, procedures, onSave, onDelete, onClose }: {
+export function FunnelEditor({ funnel, funnels, procedures, pros = [], onSave, onDelete, onClose }: {
   funnel: SalesFunnel | null;
   funnels: SalesFunnel[];
   procedures: string[];
+  pros?: SalesPro[]; // médicos da Agenda (com a 0022): o funil mostra de quem é
   onSave: (f: SalesFunnel) => Promise<string | null>;
   onDelete?: (id: string) => Promise<string | null>;
   onClose: () => void;
@@ -73,6 +74,14 @@ export function FunnelEditor({ funnel, funnels, procedures, onSave, onDelete, on
                 {funnels.filter((x) => x.id !== f.id && x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             </label>
+            {pros.length > 0 && (
+              <label className="block text-sm text-slate-600 sm:col-span-2">Médico do funil
+                <select value={f.professionalId ?? ""} onChange={(e) => set({ professionalId: e.target.value || null })} className={`${input} mt-1`}>
+                  <option value="">Vários ou nenhum (atendimento geral)</option>
+                  {pros.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </label>
+            )}
           </div>
 
           <div>
@@ -133,18 +142,23 @@ export function FunnelEditor({ funnel, funnels, procedures, onSave, onDelete, on
   );
 }
 
-// Primeira vez: escolher modelos prontos ou começar do zero.
-export function FunnelOnboarding({ onTemplates, onBlank, canEdit }: { onTemplates: (keys: string[]) => Promise<string | null>; onBlank: () => void; canEdit: boolean }) {
+// Escolher modelos prontos da área ou começar do zero. Sem funis, ocupa a tela;
+// com funis, abre pelo botão + do quadro (modal com onClose).
+export function FunnelOnboarding({ onTemplates, onBlank, canEdit, onClose, existing = [] }: { onTemplates: (keys: string[]) => Promise<string | null>; onBlank: () => void; canEdit: boolean; onClose?: () => void; existing?: string[] }) {
   const [prof, setProf] = useState(PROFESSIONS[0].key);
   const list = templatesOf(prof);
-  const [pick, setPick] = useState<string[]>(list.map((t) => t.key));
+  // Modelo com o mesmo nome de um funil do quadro começa desmarcado.
+  const has = (name: string) => existing.some((x) => x.trim().toLowerCase() === name.trim().toLowerCase());
+  const fresh = (k: string) => templatesOf(k).filter((t) => !has(t.f.name)).map((t) => t.key);
+  const [pick, setPick] = useState<string[]>(() => fresh(PROFESSIONS[0].key));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const choose = (k: string) => { setProf(k); setPick(templatesOf(k).map((t) => t.key)); setErr(null); };
+  const choose = (k: string) => { setProf(k); setPick(fresh(k)); setErr(null); };
   return (
-    <div className="rounded-3xl border border-slate-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-6 md:p-10">
-      <h2 className="text-2xl font-bold tracking-tight text-slate-900">Monte o ecossistema de vendas da clínica</h2>
-      <p className="mt-2 max-w-2xl text-slate-600">Cada funil é uma escada: o procedimento que a paciente procura, o próximo passo do tratamento e duas ofertas menores para quem disser não. Os funis se ligam por pontes e levam ao plano de manutenção.</p>
+    <div className={`relative rounded-3xl border border-slate-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 ${onClose ? "p-5 md:p-8" : "p-6 md:p-10"}`}>
+      {onClose && <button type="button" onClick={onClose} aria-label="Fechar" className="absolute right-3 top-3 rounded-full p-2 text-slate-500 hover:bg-white hover:text-slate-800"><X className="h-5 w-5" /></button>}
+      <h2 className="pr-10 text-2xl font-bold tracking-tight text-slate-900">{onClose ? "Novo funil" : "Monte o ecossistema de vendas da clínica"}</h2>
+      <p className="mt-2 max-w-2xl text-slate-600">{onClose ? "Use um modelo pronto da sua área ou comece um funil do zero. Os modelos entram no quadro ao lado dos funis que você já tem." : "Cada funil é uma escada: o procedimento que a paciente procura, o próximo passo do tratamento e duas ofertas menores para quem disser não. Os funis se ligam por pontes e levam ao plano de manutenção."}</p>
       {canEdit ? (
         <>
           <p className="mt-6 text-sm font-semibold text-slate-700">Escolha a sua área para ver os modelos prontos</p>
@@ -163,6 +177,7 @@ export function FunnelOnboarding({ onTemplates, onBlank, canEdit }: { onTemplate
                 <button key={t.key} type="button" aria-pressed={on} onClick={() => setPick((p) => (on ? p.filter((k) => k !== t.key) : [...p, t.key]))}
                   className={`rounded-2xl border-2 bg-white p-4 text-left transition ${on ? "shadow-md" : "opacity-60"}`} style={{ borderColor: on ? t.f.color : "#e2e8f0" }}>
                   <b style={{ color: t.f.color }}>{t.f.name}</b>
+                  {has(t.f.name) && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">Já no quadro</span>}
                   <ol className="mt-2 space-y-1 text-sm text-slate-600">
                     {t.f.steps.map((s) => <li key={s.kind}><span className="text-slate-400">{STEP_LABEL[s.kind]}:</span> {s.procedure}</li>)}
                   </ol>

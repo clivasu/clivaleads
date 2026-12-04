@@ -26,6 +26,7 @@ export interface SalesFunnel {
   position: number;
   active: boolean;
   steps: SalesStep[];  // entrada e upsell obrigatórios; downsells opcionais
+  professionalId?: string | null; // médico responsável (0022)
 }
 
 export interface SalesOffer {
@@ -42,6 +43,7 @@ export interface SalesOffer {
   reason: string | null;
   via: "agenda" | "followup" | "return";
   at: string; // ISO
+  sellerId?: string | null; // quem ofereceu (0022)
 }
 
 export interface SalesAppt {
@@ -51,6 +53,10 @@ export interface SalesAppt {
   procedure: string;
   at: string; // ISO do início
   status: string;
+  professionalId?: string | null;
+  bookedBy?: string | null;  // quem marcou o horário (0022)
+  createdAt?: string;        // quando foi marcado
+  isReturn?: boolean;        // retorno ou sessão de pacote (não é venda nova)
 }
 
 export interface SalesPatient {
@@ -91,7 +97,25 @@ export interface FollowupLog {
   patientName: string;
   rule: RuleKey;
   at: string; // ISO
+  sellerId?: string | null; // quem enviou (0022)
 }
+
+// Equipe de vendas (0022): secretárias e a IA do WhatsApp.
+export interface SalesSeller {
+  id: string;
+  name: string;
+  kind: "human" | "ai";
+  role: string;
+  commissionPct: number; // % sobre o que vendeu
+  monthlyCost: number;   // salário ou mensalidade da IA
+  color: string;
+  active: boolean;
+}
+
+export interface SalesPro { id: string; name: string }
+
+// Meta de faturamento mensal: chegar a `target` por mês até `month` (AAAA-MM-01).
+export interface SalesGoal { target: number; month: string }
 
 export interface SalesData {
   available: boolean; // false = migration 0021 ainda não aplicada
@@ -108,4 +132,8 @@ export interface SalesData {
   rules: RuleConfig[];
   followups: FollowupLog[];
   procedures: string[]; // nomes cadastrados na Agenda (sugestões do editor)
+  teamReady?: boolean;  // migration 0022 aplicada (equipe, meta, médico do funil)
+  team?: SalesSeller[];
+  pros?: SalesPro[];     // profissionais da Agenda
+  goal?: SalesGoal | null;
 }
