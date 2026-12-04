@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { as, asCommit, expectDenied, freshDb, signUp } from "./harness";
 
 // 0022: equipe de vendas, meta de faturamento e médico do funil.
@@ -59,5 +60,14 @@ describe("0022 equipe de vendas e meta", () => {
     await db.query(`delete from sales_team where id = $1`, [mine]);
     const left = (await db.query<{ seller_id: string | null; accepted: boolean }>(`select seller_id, accepted from sales_offers where id = $1`, [o])).rows[0];
     expect(left).toEqual({ seller_id: null, accepted: true });
+  });
+
+  it("remover a demonstração num banco sem a 0022 não dá erro e não apaga nada da conta", async () => {
+    const db = await freshDb({ upTo: "0021_sales_ecosystem.sql" });
+    const o = await signUp(db, "clivasuporte@gmail.com", "Cliva");
+    await db.query(`insert into sales_funnels (organization_id, name, code, position) values ($1, 'Funil da Cliva', 'CLV', 3)`, [o.orgId]);
+    await db.exec(readFileSync("supabase/seed/demo_clinica_endocrino_remove.sql", "utf8"));
+    const f = (await db.query<{ position: number }>(`select position from sales_funnels where organization_id = $1`, [o.orgId])).rows;
+    expect(f).toEqual([{ position: 3 }]);
   });
 });

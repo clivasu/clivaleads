@@ -49,9 +49,12 @@ begin
     update public.sales_funnels set position = greatest(0, position - 10) where organization_id = v_org and position >= 10;
   end if;
 
-  delete from public.sales_team where organization_id = v_org
-    and name in ('Fernanda Lopes', 'Priscila Rocha', 'Lia · IA do WhatsApp');
-  delete from public.sales_goals where organization_id = v_org and monthly_target = 500000 and target_month = date '2027-04-01';
+  -- equipe e meta só existem depois da 0022 (sem ela, a demonstração nunca foi criada)
+  if to_regclass('public.sales_team') is not null then
+    delete from public.sales_team where organization_id = v_org
+      and name in ('Fernanda Lopes', 'Priscila Rocha', 'Lia · IA do WhatsApp');
+    delete from public.sales_goals where organization_id = v_org and monthly_target = 500000 and target_month = date '2027-04-01';
+  end if;
 
   delete from public.schedule_procedures p where p.organization_id = v_org
     and lower(p.name) in (
