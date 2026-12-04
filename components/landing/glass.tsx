@@ -11,20 +11,6 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 export const C_PATH =
   "M826 212C812 300 748 392 664 380C610 372 566 348 508 350C418 352 357 430 357 517C357 610 425 685 515 685C590 685 636 642 684 602C724 570 790 572 790 626C790 662 764 690 738 714C680 770 600 805 512 805C355 805 222 680 222 517C222 360 350 237 515 237C590 237 636 266 690 282C756 300 812 262 826 212Z";
 
-/* Rótulo técnico das seções (fonte mono, como ficha de produto). */
-export function Spec({ n, children, className }: { n?: string; children: React.ReactNode; className?: string }) {
-  return (
-    <span className={cn("inline-flex items-center gap-2.5 font-spec text-[11px] font-medium uppercase tracking-[0.18em] text-ink-mute", className)}>
-      <span className="relative flex h-1.5 w-1.5">
-        <span className="absolute inset-0 rounded-full bg-gradient-to-br from-mint-300 to-lagoon-500" />
-      </span>
-      {n && <span className="text-lagoon-600">{n}</span>}
-      {n && <span className="h-px w-5 bg-silver-300" />}
-      {children}
-    </span>
-  );
-}
-
 /* Título com uma palavra em serifa itálica metálica: title="Tudo |conectado| num lugar". */
 export function Title({ text, as = "h2", className }: { text: string; as?: "h1" | "h2" | "h3"; className?: string }) {
   const parts = text.split("|");
@@ -38,12 +24,11 @@ export function Title({ text, as = "h2", className }: { text: string; as?: "h1" 
   );
 }
 
-export function SectionHead({ n, label, title, sub, center = false, className }: { n?: string; label: string; title: string; sub?: string; center?: boolean; className?: string }) {
+export function SectionHead({ title, sub, center = false, className }: { title: string; sub?: string; center?: boolean; className?: string }) {
   return (
     <div className={cn(center ? "mx-auto max-w-3xl text-center" : "max-w-3xl", className)}>
-      <Reveal><Spec n={n}>{label}</Spec></Reveal>
-      <Reveal delay={0.06}>
-        <Title text={title} className="mt-5 text-[2.5rem] leading-[1.02] md:text-[3.6rem]" />
+      <Reveal>
+        <Title text={title} className="text-[2.5rem] leading-[1.02] md:text-[3.6rem]" />
       </Reveal>
       {sub && <Reveal delay={0.12}><p className={cn("mt-5 text-[1.0625rem] leading-relaxed text-ink-soft md:text-lg", center && "mx-auto max-w-2xl")}>{sub}</p></Reveal>}
     </div>

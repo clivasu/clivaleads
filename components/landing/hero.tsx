@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Mail, CalendarDays, MessageCircle, Crown } from "lucide-react";
-import { GlassMark, MetalRing, Spec, Title } from "@/components/landing/glass";
+import { GlassMark, MetalRing, Title } from "@/components/landing/glass";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -43,10 +43,8 @@ export function Hero() {
 
       <div className="relative mx-auto grid max-w-[1240px] items-center gap-12 px-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)] lg:gap-6">
         <div className="min-w-0">
-          <motion.div {...enter(0)}><Spec>Pré-atendimento, agenda e vendas para clínicas</Spec></motion.div>
-
-          <motion.div {...enter(0.08)}>
-            <Title as="h1" text="Do primeiro clique ao paciente que |volta|." className="mt-6 text-[3rem] leading-[0.98] sm:text-[4.2rem] lg:text-[5.4rem]" />
+          <motion.div {...enter(0.04)}>
+            <Title as="h1" text="Do primeiro clique ao paciente que |volta|." className="text-[3rem] leading-[0.98] sm:text-[4.2rem] lg:text-[5.4rem]" />
           </motion.div>
 
           <motion.p {...enter(0.2)} className="mt-7 max-w-xl text-lg leading-relaxed text-ink-soft">
