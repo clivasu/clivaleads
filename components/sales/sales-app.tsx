@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { LayoutGrid, Pause, Play } from "lucide-react";
+import { History, LayoutGrid, Pause, Play } from "lucide-react";
 import * as A from "@/lib/actions/sales";
 import { ALL_TEMPLATES, RULE_META, bridgePlan } from "@/lib/sales/config";
 import { buildModel, dayOfYmd, metrics, period, stepOf, ymdOf, type Ev, type Model, type PeriodKey } from "@/lib/sales/engine";
@@ -15,6 +15,7 @@ import { FollowupQueue, RulesList } from "./followup-queue";
 import { FunnelEditor, FunnelOnboarding } from "./funnel-editor";
 import { Inspector, Panel, type SalesApi } from "./inspector";
 import { layout } from "./layout";
+import { Replay } from "./replay";
 import { DoctorsPanel, GoalEditor, GoalPanel, Section, TeamEditor, TeamPanel, usePersisted } from "./team";
 
 // O painel fica em cima do quadro. A apresentação do mês está guardada (deck.tsx) e volta depois.
@@ -175,6 +176,12 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
   /* ------------------------------ ao vivo ------------------------------ */
   const board = useRef<BoardHandle>(null);
   const [live, setLive] = useState(true);
+  // Reviver o dia: o ao vivo pausa enquanto o dia passa de novo no quadro.
+  const [replay, setReplay] = useState(false);
+  const liveWas = useRef(true);
+  const openReplay = () => { liveWas.current = live; setLive(false); setReplay(true); };
+  const closeReplay = () => { setReplay(false); setLive(liveWas.current); };
+  const replayHops = useCallback((e: Ev) => hopsFor(model, e), [model]);
 
   // Tela cheia: painel compacto em cima e o quadro inteiro enquadrado embaixo.
   const [full, setFull] = useState(false);
@@ -253,6 +260,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
           canEdit={data.canEdit} onOpen={(id) => { setSel(id); if (id) setRulesOpen(false); }} onRules={() => { setSel(null); setRulesOpen(true); }}
           onNewFunnel={() => setPicker(true)} height={full ? "100%" : "max(520px, calc(100dvh - 300px))"}
           expanded={full} onExpand={() => setFull((v) => !v)} />
+        {replay && <Replay model={model} board={board} hops={replayHops} onClose={closeReplay} />}
         {node && (
           <Inspector node={node} model={model} m={m} periodLabel={p.lab} canEdit={data.canEdit || local} api={api} onClose={() => setSel(null)}
             onEditFunnel={(id) => setEditor({ funnel: data.funnels.find((f) => f.id === id) ?? null })} />
@@ -298,9 +306,13 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
                 <input type="date" aria-label="Até" value={custom[1]} min={custom[0]} max={ymdOf(model.today)} onChange={(e) => setCustom([custom[0], e.target.value])} className="rounded-lg border border-slate-200 px-2 py-1.5" />
               </div>
             )}
-            <button type="button" onClick={() => setLive((v) => !v)} aria-pressed={live}
+            <button type="button" onClick={() => { if (replay) closeReplay(); else setLive((v) => !v); }} aria-pressed={live}
               className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">
               {live ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}{live ? "Pausar ao vivo" : "Ao vivo"}
+            </button>
+            <button type="button" onClick={() => (replay ? closeReplay() : openReplay())} aria-pressed={replay}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ring-1 ${replay ? "bg-violet-600 text-white ring-violet-600" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"}`}>
+              <History className="h-4 w-4" />Reviver o dia
             </button>
           </div>
         )}
