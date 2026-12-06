@@ -6,7 +6,7 @@ import { OrgSettingsForm } from "@/components/settings/org-settings-form";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { BillingCard } from "@/components/billing/billing-card";
 import { ProfileForm } from "@/components/settings/profile-form";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { getBillingState, getUsage } from "@/lib/data/billing";
 import { InstallAppCard } from "@/components/settings/install-app-card";
 import { getBookingSettings } from "@/lib/data/booking";
@@ -26,7 +26,7 @@ export default async function SettingsPage() {
   const baseUrl = `${proto}://${host}`;
 
   const billing = await getBillingState(org.id);
-  const { data: { user } } = isSupabaseConfigured ? await (await createClient()).auth.getUser() : { data: { user: null } };
+  const user = isSupabaseConfigured ? await getAuthUser() : null;
   const usage = billing.enabled ? await getUsage(org.id) : null;
   const [booking, staff] = await Promise.all([getBookingSettings(org.id), getStaffAdmin(org.id)]);
   let procedures: ProcedureRow[] = [];

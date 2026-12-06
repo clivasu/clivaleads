@@ -376,14 +376,9 @@ export function ScheduleBoard({
             </div>
           </div>
 
-          {/* legenda */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 pb-3">
-            {procs.map((p) => (
-              <span key={p.name} className="flex items-center gap-1.5 text-xs text-slate-500">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} /> {p.name}
-              </span>
-            ))}
-          </div>
+          {/* A legenda de cores fica escondida: as cores de cada procedimento
+              aparecem na lista de Filtros, junto do nome. */}
+          <div className="pb-1" />
 
           {docs.length === 0 && !canManage ? (
             <p className="px-6 pb-10 pt-4 text-sm text-slate-500">A clínica ainda não cadastrou profissionais na agenda.</p>
