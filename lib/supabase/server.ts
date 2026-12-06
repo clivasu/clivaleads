@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import {
@@ -35,3 +36,11 @@ export function createAdminClient() {
     cookies: { getAll: () => [], setAll: () => {} },
   });
 }
+
+// Usuário logado, conferido no Auth do Supabase uma única vez por requisição.
+// Layout, menu, clínica e página reaproveitam a mesma resposta (antes eram 3 a 4
+// idas ao Supabase a cada troca de página).
+export const getAuthUser = cache(async () => {
+  const { data: { user } } = await (await createClient()).auth.getUser();
+  return user;
+});

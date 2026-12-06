@@ -1,5 +1,6 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/data/paged";
 import { isSupabaseConfigured } from "@/lib/env";
 import { DEFAULT_PLAN, defaultRules } from "@/lib/sales/config";
 import { demoSalesData } from "@/lib/sales/demo";
@@ -9,21 +10,15 @@ import type { OfferKind, PlanMember, RuleConfig, RuleKey, SalesAppt, SalesData, 
 // Sem Supabase: dados de exemplo. Migration pendente: available = false.
 
 const missing = (code?: string) => code === "42P01" || code === "PGRST205";
-const PAGE = 1000;
 const MAX_ROWS = 30000;
 
 type Q = { range: (a: number, b: number) => PromiseLike<{ data: unknown[] | null; error: { code?: string; message: string } | null }> };
 
 // O PostgREST devolve no máximo 1000 linhas por pedido: lê em páginas.
-async function all<T>(make: () => Q): Promise<{ rows: T[]; error: { code?: string } | null }> {
-  const rows: T[] = [];
-  for (let i = 0; i < MAX_ROWS; i += PAGE) {
-    const { data, error } = await make().range(i, i + PAGE - 1);
-    if (error) return { rows, error };
-    rows.push(...((data ?? []) as T[]));
-    if (!data || data.length < PAGE) break;
-  }
-  return { rows, error: null };
+// Lê tudo em páginas de 1.000: a primeira com a contagem e as outras em paralelo
+// (antes ia uma página de cada vez, e agendas cheias passam de 20 páginas).
+function all<T>(make: (withCount: boolean) => Q) {
+  return fetchAll<T>(make as never, MAX_ROWS);
 }
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
@@ -63,12 +58,13 @@ export async function getSalesData(orgId: string, orgName: string): Promise<Sale
   const since = new Date(now.getTime() - 400 * 86400000).toISOString();
   const until = new Date(now.getTime() + 185 * 86400000).toISOString(); // agenda reservada até a meta
 
-  const funnels = await supabase.from("sales_funnels").select("*").eq("organization_id", orgId).order("position");
-  if (funnels.error && missing(funnels.error.code)) return { ...demoSalesData(), available: false, demo: true, canEdit: false, orgName };
-
-  const { data: { user } } = await supabase.auth.getUser();
   // Equipe e meta (0022). Sem a migration, o resto funciona sem essas colunas.
-  const team = await supabase.from("sales_team").select("*").eq("organization_id", orgId).order("position");
+  const [funnels, user, team] = await Promise.all([
+    supabase.from("sales_funnels").select("*").eq("organization_id", orgId).order("position"),
+    getAuthUser(),
+    supabase.from("sales_team").select("*").eq("organization_id", orgId).order("position"),
+  ]);
+  if (funnels.error && missing(funnels.error.code)) return { ...demoSalesData(), available: false, demo: true, canEdit: false, orgName };
   const v22 = !team.error;
   const apptCols = `id, patient_id, patient_name, procedure_name, starts_at, status, professional_id, is_return, created_at${v22 ? ", booked_by" : ""}`;
   const [steps, role, plan, rules, procs, members, offers, followups, appts, patients, pros, goal] = await Promise.all([
@@ -78,11 +74,11 @@ export async function getSalesData(orgId: string, orgName: string): Promise<Sale
     supabase.from("sales_rules").select("*").eq("organization_id", orgId),
     supabase.from("schedule_procedures").select("name").eq("organization_id", orgId).order("name"),
     supabase.from("sales_plan_members").select("*").eq("organization_id", orgId).order("started_at"),
-    all<Record<string, unknown>>(() => supabase.from("sales_offers").select("*").eq("organization_id", orgId).gte("offered_at", since).order("offered_at") as unknown as Q),
-    all<Record<string, unknown>>(() => supabase.from("sales_followups").select(`id, patient_id, patient_name, rule, sent_at${v22 ? ", seller_id" : ""}`).eq("organization_id", orgId).gte("sent_at", since).order("sent_at") as unknown as Q),
-    all<Record<string, unknown>>(() => supabase.from("schedule_appointments").select(apptCols)
-      .eq("organization_id", orgId).gte("starts_at", since).lte("starts_at", until).order("starts_at") as unknown as Q),
-    all<Record<string, unknown>>(() => supabase.from("schedule_patients").select("id, name, phone, source, created_at").eq("organization_id", orgId).order("created_at") as unknown as Q),
+    all<Record<string, unknown>>((c) => supabase.from("sales_offers").select("*", c ? { count: "exact" } : undefined).eq("organization_id", orgId).gte("offered_at", since).order("offered_at").order("id") as unknown as Q),
+    all<Record<string, unknown>>((c) => supabase.from("sales_followups").select(`id, patient_id, patient_name, rule, sent_at${v22 ? ", seller_id" : ""}`, c ? { count: "exact" } : undefined).eq("organization_id", orgId).gte("sent_at", since).order("sent_at").order("id") as unknown as Q),
+    all<Record<string, unknown>>((c) => supabase.from("schedule_appointments").select(apptCols, c ? { count: "exact" } : undefined)
+      .eq("organization_id", orgId).gte("starts_at", since).lte("starts_at", until).order("starts_at").order("id") as unknown as Q),
+    all<Record<string, unknown>>((c) => supabase.from("schedule_patients").select("id, name, phone, source, created_at", c ? { count: "exact" } : undefined).eq("organization_id", orgId).order("created_at").order("id") as unknown as Q),
     supabase.from("schedule_professionals").select("id, name").eq("organization_id", orgId).eq("active", true).order("created_at"),
     v22 ? supabase.from("sales_goals").select("monthly_target, target_month").eq("organization_id", orgId).maybeSingle() : Promise.resolve({ data: null }),
   ]);

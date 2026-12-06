@@ -10,6 +10,8 @@ export async function updateSession(request: NextRequest) {
     return response;
   }
 
+  const path = request.nextUrl.pathname;
+
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {
       getAll() {
@@ -27,11 +29,6 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const path = request.nextUrl.pathname;
   const isPrivate =
     path.startsWith("/dashboard") ||
     path.startsWith("/flows") ||
@@ -45,7 +42,15 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/sales") ||
     path.startsWith("/assinar");
 
-  if (!user && isPrivate) {
+  // Páginas públicas (funis, equipe, login) não precisam da sessão: sem ida ao
+  // servidor de login, a troca de página fica mais rápida.
+  if (!isPrivate) return response;
+
+  // getClaims confere o token localmente quando o projeto usa chaves
+  // assimétricas (sem ida ao Supabase) e renova a sessão se ela venceu.
+  const { data } = await supabase.auth.getClaims();
+
+  if (!data?.claims) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);

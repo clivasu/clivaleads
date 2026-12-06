@@ -1,5 +1,5 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { teamPlanAllowed } from "@/lib/staff/context";
 
@@ -21,7 +21,7 @@ export async function getStaffAdmin(orgId: string): Promise<StaffAdmin> {
   const empty: StaffAdmin = { available: false, allowed: false, canManage: false, rows: [], pros: [], sellers: [] };
   if (!isSupabaseConfigured) return empty;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   const [m, rows, pros, sellers, allowed] = await Promise.all([
     supabase.from("organization_members").select("role").eq("organization_id", orgId).eq("user_id", user?.id ?? "").maybeSingle(),
     supabase.from("staff_access").select("id, name, role, professional_id, seller_id, token, active, last_login_at, locked_until, created_at").eq("organization_id", orgId).order("created_at"),
