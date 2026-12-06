@@ -5,23 +5,34 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Target, Users, Stethoscope, Workflow, Crown, ArrowDownRight, Bot, ChevronRight } from "lucide-react";
 import { MetalRing } from "@/components/landing/glass";
 import { cn } from "@/lib/utils";
+import { useSite } from "@/components/landing/site-i18n";
+import { Rich } from "@/components/i18n/rich";
+import { LOCALE_TAG, fmt } from "@/lib/i18n/config";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const brl = (k: number) => `R$ ${k.toLocaleString("pt-BR")} mil`;
 
-const TABS = [
-  { k: "meta", i: Target, t: "Meta do mês", d: "Quanto entrou, o ritmo atual e quanto cada mês precisa crescer para chegar lá." },
-  { k: "equipe", i: Users, t: "Equipe comercial", d: "Quem ofereceu, quem vendeu, a comissão de cada uma e o que a IA de atendimento economiza." },
-  { k: "medicos", i: Stethoscope, t: "Médicos", d: "Quem atende mais, quem vende mais e qual agenda dá mais lucro por hora." },
-  { k: "funis", i: Workflow, t: "Funis de venda", d: "O caminho de cada paciente por médico: consulta, upsell, downsell e retorno." },
+// "R$ 410 mil" / "$410k" / "$410 mil", conforme a língua.
+function useMoney() {
+  const { lang, s } = useSite();
+  return (k: number) => fmt(s.eco.thousand, { n: k.toLocaleString(LOCALE_TAG[lang]) });
+}
+
+// Título e descrição de cada aba vêm do dicionário (eco.tabs), na mesma ordem.
+const TAB_KEYS = [
+  { k: "meta", i: Target },
+  { k: "equipe", i: Users },
+  { k: "medicos", i: Stethoscope },
+  { k: "funis", i: Workflow },
 ] as const;
-type Tab = (typeof TABS)[number]["k"];
+type Tab = (typeof TAB_KEYS)[number]["k"];
 
 export function Ecosystem() {
+  const { s } = useSite();
+  const TABS = TAB_KEYS.map((x, i) => ({ ...x, ...s.eco.tabs[i] }));
   const [tab, setTab] = useState<Tab>("meta");
   return (
     <div className="grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-8">
-      <div className="-mx-6 flex snap-x gap-2 overflow-x-auto px-6 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0" role="tablist" aria-label="Painéis do Ecossistema">
+      <div className="-mx-6 flex snap-x gap-2 overflow-x-auto px-6 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0" role="tablist" aria-label={s.eco.tabsLabel}>
         {TABS.map((x) => {
           const on = x.k === tab;
           return (
@@ -45,7 +56,7 @@ export function Ecosystem() {
       </div>
 
       <div className="lx-glass lx-rim relative min-h-[460px] overflow-hidden rounded-[2rem] p-5 pb-12 md:p-8 md:pb-14">
-        <p className="absolute bottom-5 right-5 font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute md:bottom-6 md:right-8">Exemplo com dados fictícios</p>
+        <p className="absolute bottom-5 right-5 font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute md:bottom-6 md:right-8">{s.eco.fictitious}</p>
         <AnimatePresence mode="wait">
           <motion.div key={tab} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.4, ease: EASE }}>
             {tab === "meta" && <GoalMock />}
@@ -60,34 +71,38 @@ export function Ecosystem() {
 }
 
 /* ---------- Meta ---------- */
-const DONE = [["Jul", 371], ["Ago", 396], ["Set", 397], ["Out", 423], ["Nov", 424]] as const;
-const NEED = [["Dez", 426], ["Jan", 443], ["Fev", 461], ["Mar", 480], ["Abr", 500]] as const;
+// Valores em milhares; os nomes dos meses vêm do dicionário (eco.goal.months).
+const DONE = [371, 396, 397, 423, 424];
+const NEED = [426, 443, 461, 480, 500];
 const TREND = [437, 450, 463, 476, 489];
 
 function GoalMock() {
+  const { s } = useSite();
+  const g = s.eco.goal;
+  const money = useMoney();
   const H = 190, top = 540;
   const y = (v: number) => H - (v / top) * H;
-  const all = [...DONE, ...NEED];
+  const all = [...DONE, ...NEED].map((v, i) => [g.months[i], v] as const);
   const w = 100 / all.length;
   return (
     <div>
-      <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">Meta de abril de 2027</p>
+      <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">{g.label}</p>
       <div className="mt-3 flex flex-wrap items-center gap-5">
         <MetalRing value={0.82} size={84} stroke={8}><span className="text-lg font-light tracking-[-0.03em] text-ink">82%</span></MetalRing>
         <div>
-          <p className="text-[2.4rem] font-light leading-none tracking-[-0.05em] text-ink">R$ 410 mil</p>
-          <p className="mt-1.5 text-sm text-ink-soft">nos últimos 30 dias, de R$ 500 mil por mês</p>
+          <p className="text-[2.4rem] font-light leading-none tracking-[-0.05em] text-ink">{g.value}</p>
+          <p className="mt-1.5 text-sm text-ink-soft">{g.of}</p>
         </div>
         <div className="flex flex-wrap gap-2 sm:ml-auto">
-          <span className="rounded-full bg-white/80 px-3 py-1.5 text-xs text-ink ring-1 ring-silver-200">Precisa crescer <b className="font-medium text-lagoon-700">4% ao mês</b></span>
-          <span className="rounded-full bg-amber-50/80 px-3 py-1.5 text-xs text-amber-800 ring-1 ring-amber-200/70">No ritmo atual: {brl(489)} em abril</span>
+          <span className="rounded-full bg-white/80 px-3 py-1.5 text-xs text-ink ring-1 ring-silver-200"><Rich text={g.grow} className="font-medium text-lagoon-700" /></span>
+          <span className="rounded-full bg-amber-50/80 px-3 py-1.5 text-xs text-amber-800 ring-1 ring-amber-200/70">{fmt(g.pace, { v: money(489) })}</span>
         </div>
       </div>
 
       <div className="relative mt-8" style={{ height: H + 24 }}>
         {/* linha da meta */}
         <div className="absolute inset-x-0 border-t border-dashed border-rose-300" style={{ top: y(500) }} />
-        <span className="absolute left-0 -translate-y-full pb-1 font-spec text-[10px] text-rose-500" style={{ top: y(500) }}>meta R$ 500 mil</span>
+        <span className="absolute left-0 -translate-y-full pb-1 font-spec text-[10px] text-rose-500" style={{ top: y(500) }}>{g.line}</span>
         <svg className="absolute inset-x-0 top-0 overflow-visible" width="100%" height={H} preserveAspectRatio="none" viewBox={`0 0 100 ${H}`}>
           <polyline
             points={[[4, 424] as const, ...TREND.map((v, i) => [5 + i, v] as const)].map(([i, v]) => `${(i + 0.5) * w},${y(v)}`).join(" ")}
@@ -111,25 +126,30 @@ function GoalMock() {
         </div>
       </div>
       <div className="mt-10 flex flex-wrap gap-4 text-[11px] text-ink-soft">
-        <span className="flex items-center gap-1.5"><i className="lx-metal-bar h-2.5 w-2.5 rounded-sm" /> realizado</span>
-        <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm border border-dashed border-lagoon-400" /> necessário para a meta</span>
-        <span className="flex items-center gap-1.5"><i className="h-0 w-4 border-t border-dashed border-amber-500" /> tendência</span>
+        <span className="flex items-center gap-1.5"><i className="lx-metal-bar h-2.5 w-2.5 rounded-sm" /> {g.done}</span>
+        <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm border border-dashed border-lagoon-400" /> {g.need}</span>
+        <span className="flex items-center gap-1.5"><i className="h-0 w-4 border-t border-dashed border-amber-500" /> {g.trend}</span>
       </div>
     </div>
   );
 }
 
 /* ---------- Equipe ---------- */
-const TEAM = [
-  { n: "Carla Mendes", r: "Secretária", sold: 96, conv: 41, com: "R$ 2.880", tag: "Mais vendeu", top: true },
-  { n: "Bianca Souza", r: "Secretária", sold: 58, conv: 29, com: "R$ 1.740", tag: "Vendeu menos" },
-  { n: "IA de atendimento", r: "Assistente virtual", sold: 31, conv: 22, com: "R$ 1.497 de custo", ai: true },
+// Cargo, etiqueta e comissão vêm do dicionário (eco.team), na mesma ordem.
+const TEAM_BASE = [
+  { n: "Carla Mendes", sold: 96, conv: 41, top: true, ai: false },
+  { n: "Bianca Souza", sold: 58, conv: 29, top: false, ai: false },
+  { n: "", sold: 31, conv: 22, top: false, ai: true },
 ];
 
 function TeamMock() {
+  const { s } = useSite();
+  const tm = s.eco.team;
+  const brl = useMoney();
+  const TEAM = TEAM_BASE.map((p, i) => ({ ...p, n: p.ai ? tm.ai : p.n, r: tm.roles[i], tag: p.ai ? undefined : tm.tags[i], com: p.ai ? tm.aiCost : tm.commissions[i] }));
   return (
     <div>
-      <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">Equipe comercial · novembro</p>
+      <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">{tm.label}</p>
       <div className="mt-4 grid gap-3 md:grid-cols-3">
         {TEAM.map((p, i) => (
           <motion.div
@@ -147,41 +167,45 @@ function TeamMock() {
                 {p.top ? <Crown className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />} {p.tag}
               </span>
             )}
-            {p.ai && <span className="mt-3 inline-flex rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-medium text-violet-700 ring-1 ring-violet-200">IA</span>}
+            {p.ai && <span className="mt-3 inline-flex rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-medium text-violet-700 ring-1 ring-violet-200">{tm.aiBadge}</span>}
             <p className="mt-4 text-[1.9rem] font-light leading-none tracking-[-0.05em] text-ink">{brl(p.sold)}</p>
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-silver-100">
               <motion.div className="lx-metal-bar-x h-full rounded-full" initial={{ width: 0 }} animate={{ width: `${(p.sold / 96) * 100}%` }} transition={{ duration: 0.9, delay: 0.2 + i * 0.08, ease: EASE }} />
             </div>
-            <div className="mt-3 flex justify-between text-[11px] text-ink-soft"><span>{p.conv}% de conversão</span><span>{p.ai ? p.com : `comissão ${p.com}`}</span></div>
+            <div className="mt-3 flex justify-between text-[11px] text-ink-soft"><span>{fmt(tm.conv, { n: p.conv })}</span><span>{p.ai ? p.com : fmt(tm.commission, { v: p.com })}</span></div>
           </motion.div>
         ))}
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-r from-violet-50/90 to-white/70 p-4 ring-1 ring-violet-100">
         <Bot className="h-5 w-5 text-violet-600" />
-        <p className="text-sm text-ink">A IA atendeu <b className="font-medium">1.240 conversas</b> e economizou o equivalente a <b className="font-medium">2,7 secretárias</b> no mês.</p>
+        <p className="text-sm text-ink"><Rich text={tm.aiSummary} /></p>
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-ink-mute">A IA aparece aqui se a clínica usar uma no atendimento. O Cliva mede o resultado dela ao lado da equipe.</p>
+      <p className="mt-3 text-xs leading-relaxed text-ink-mute">{tm.aiNote}</p>
     </div>
   );
 }
 
 /* ---------- Médicos ---------- */
-const PROS = [
-  { n: "Dr. Rafael", x: 78, y: 80, c: "#0C7676", ph: "R$ 860/h", q: "Atende mais e vende mais" },
-  { n: "Dra. Helena", x: 28, y: 72, c: "#7C6BC4", ph: "R$ 1.240/h", q: "Atende menos e vende mais" },
-  { n: "Dra. Camila", x: 72, y: 30, c: "#C27A9A", ph: "R$ 540/h", q: "Atende mais e vende menos" },
-  { n: "Dr. André", x: 24, y: 22, c: "#3F7FB8", ph: "R$ 610/h", q: "Atende menos e vende menos" },
+// Valor por hora e quadrante vêm do dicionário (eco.doctors), na mesma ordem.
+const PROS_BASE = [
+  { n: "Dr. Rafael", x: 78, y: 80, c: "#0C7676", v: 860 },
+  { n: "Dra. Helena", x: 28, y: 72, c: "#7C6BC4", v: 1240 },
+  { n: "Dra. Camila", x: 72, y: 30, c: "#C27A9A", v: 540 },
+  { n: "Dr. André", x: 24, y: 22, c: "#3F7FB8", v: 610 },
 ];
 
 function DoctorsMock() {
+  const { s } = useSite();
+  const dc = s.eco.doctors;
+  const PROS = PROS_BASE.map((p, i) => ({ ...p, ph: dc.rates[i], q: dc.quadrants[i] }));
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,.9fr)]">
       <div>
-        <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">Atendimentos x faturamento</p>
+        <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">{dc.scatter}</p>
         <div className="relative mt-4 aspect-square max-h-[320px] w-full rounded-2xl bg-white/50 ring-1 ring-silver-200">
           <div className="absolute inset-y-3 left-1/2 border-l border-dashed border-silver-300" />
           <div className="absolute inset-x-3 top-1/2 border-t border-dashed border-silver-300" />
-          {[["Vende mais", "left-3 top-3"], ["Atende mais", "bottom-3 right-3"]].map(([l, c]) => (
+          {[[dc.sellsMore, "left-3 top-3"], [dc.seesMore, "bottom-3 right-3"]].map(([l, c]) => (
             <span key={l} className={`absolute font-spec text-[9px] uppercase tracking-[0.12em] text-ink-mute ${c}`}>{l}</span>
           ))}
           {PROS.map((p, i) => (
@@ -197,9 +221,9 @@ function DoctorsMock() {
         </div>
       </div>
       <div>
-        <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">Lucro por hora de agenda</p>
+        <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">{dc.perHour}</p>
         <ul className="mt-4 space-y-2">
-          {[...PROS].sort((a, b) => parseInt(b.ph.replace(/\D/g, "")) - parseInt(a.ph.replace(/\D/g, ""))).map((p, i) => (
+          {[...PROS].sort((a, b) => b.v - a.v).map((p, i) => (
             <motion.li key={p.n} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 + i * 0.07 }}
               className="flex items-center gap-3 rounded-xl bg-white/70 px-3.5 py-3 ring-1 ring-silver-200">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: p.c }} />
@@ -208,23 +232,27 @@ function DoctorsMock() {
             </motion.li>
           ))}
         </ul>
-        <p className="mt-4 text-xs leading-relaxed text-ink-mute">Custo do procedimento e tempo de sala entram na conta. Você vê onde vale abrir mais horário.</p>
+        <p className="mt-4 text-xs leading-relaxed text-ink-mute">{dc.note}</p>
       </div>
     </div>
   );
 }
 
 /* ---------- Funis de venda ---------- */
-const LANES = [
-  { f: "Funil Emagrecimento", doc: "Dr. Rafael", c: "#0C7676", steps: [["Entrada", "Consulta endocrinológica", 100], ["Upsell", "Protocolo 6 meses", 38], ["Downsell 1", "Protocolo 3 meses", 21], ["Downsell 2", "Bioimpedância + plano", 14]] },
-  { f: "Funil Pele", doc: "Dra. Camila", c: "#C27A9A", steps: [["Entrada", "Consulta dermatológica", 100], ["Upsell", "Full face", 24], ["Downsell 1", "Toxina botulínica", 31], ["Downsell 2", "Peeling químico", 18]] },
-] as const;
-const RULES = ["Pós-procedimento", "Reaquecer quem disse não", "Convite de retorno", "Ponte para o funil vizinho", "Convite para o plano", "Indicação premiada", "Resgate de sumidas", "Cancelou ou faltou"];
+// Nomes dos funis, etapas e réguas vêm do dicionário (eco.funnels), na mesma ordem.
+const LANES_BASE = [
+  { doc: "Dr. Rafael", c: "#0C7676", conv: [100, 38, 21, 14] },
+  { doc: "Dra. Camila", c: "#C27A9A", conv: [100, 24, 31, 18] },
+];
 
 function FunnelsMock() {
+  const { s } = useSite();
+  const fu = s.eco.funnels;
+  const LANES = LANES_BASE.map((l, li) => ({ ...l, f: fu.lanes[li].f, steps: l.conv.map((conv, i) => [fu.kinds[i], fu.lanes[li].steps[i], conv] as const) }));
+  const RULES = fu.rules;
   return (
     <div>
-      <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">Quadro de funis</p>
+      <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">{fu.label}</p>
       <div className="mt-4 space-y-3">
         {LANES.map((l, li) => (
           <div key={l.f} className="rounded-2xl bg-white/55 p-3.5 ring-1 ring-silver-200">
@@ -239,7 +267,7 @@ function FunnelsMock() {
                   className="relative rounded-xl bg-white/90 p-3 ring-1 ring-white">
                   <p className="font-spec text-[9px] uppercase tracking-[0.12em]" style={{ color: l.c }}>{k}</p>
                   <p className="mt-1 truncate text-[12px] text-ink">{p}</p>
-                  <p className="mt-2 font-spec text-[10px] text-ink-mute">{i === 0 ? "porta de entrada" : `${conv}% aceitam`}</p>
+                  <p className="mt-2 font-spec text-[10px] text-ink-mute">{i === 0 ? fu.entry : fmt(fu.accept, { n: conv })}</p>
                   {i < 3 && <ChevronRight className="absolute -right-2.5 top-1/2 z-10 hidden h-4 w-4 -translate-y-1/2 text-silver-300 md:block" />}
                 </motion.div>
               ))}
@@ -247,7 +275,7 @@ function FunnelsMock() {
           </div>
         ))}
       </div>
-      <p className="mt-5 text-[12px] font-medium text-ink">Réguas de follow-up que já vêm prontas</p>
+      <p className="mt-5 text-[12px] font-medium text-ink">{fu.rulesTitle}</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {RULES.map((r) => <span key={r} className="rounded-full bg-white/70 px-2.5 py-1 text-[11px] text-ink-soft ring-1 ring-silver-200">{r}</span>)}
       </div>

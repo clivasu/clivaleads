@@ -1,5 +1,6 @@
-import { type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { LANG_COOKIE, LANG_COOKIE_MAX_AGE, SITE_PATH, isLocale, pickLocale } from "@/lib/i18n/config";
 
 const UTM_KEYS = [
   "utm_source",
@@ -10,8 +11,32 @@ const UTM_KEYS = [
 ];
 
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const saved = request.cookies.get(LANG_COOKIE)?.value;
+
+  // Site em 3 línguas: quem abre "/" vai para a versão da língua escolhida
+  // antes (cookie) ou, na primeira visita, a do navegador. Quem está no
+  // Brasil ou em Portugal fica no português mesmo com o navegador em outra
+  // língua, e robôs sem Accept-Language também.
+  if (path === "/" && !request.nextUrl.searchParams.has("lang")) {
+    const country = request.headers.get("x-vercel-ip-country");
+    const lusophone = country === "BR" || country === "PT";
+    const lang = isLocale(saved) ? saved : lusophone ? "pt" : pickLocale(request.headers.get("accept-language"));
+    if (lang !== "pt") {
+      const url = request.nextUrl.clone();
+      url.pathname = SITE_PATH[lang];
+      return NextResponse.redirect(url);
+    }
+  }
+
   // Auth/session handling for private routes.
   const response = await updateSession(request);
+
+  // Abrir /en ou /es guarda a língua: o cadastro e o painel seguem nela.
+  const siteLang = path === "/en" || path.startsWith("/en/") ? "en" : path === "/es" || path.startsWith("/es/") ? "es" : null;
+  if (siteLang && saved !== siteLang) {
+    response.cookies.set(LANG_COOKIE, siteLang, { maxAge: LANG_COOKIE_MAX_AGE, path: "/", sameSite: "lax" });
+  }
 
   // Persist UTM params for the whole session (public funnel entry).
   const params = request.nextUrl.searchParams;

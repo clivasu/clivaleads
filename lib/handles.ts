@@ -7,6 +7,7 @@ export const RESERVED_HANDLES = new Set([
   "schedule", "settings", "admin", "new", "builder", "assinar", "bio",
   "templates", "brand", "_next", "favicon.ico", "icon.png", "apple-icon.png",
   "www", "app", "suporte", "ajuda", "help", "blog", "planos", "auth", "redefinir-senha", "equipe",
+  "pt", "en", "es",
 ]);
 
 // Links oficiais da marca: só a conta oficial da Cliva pode usar.
@@ -42,6 +43,14 @@ export function typingHandle(v: string): string {
     .replace(/-{2,}/g, "-")
     .replace(/^-+/, "")
     .slice(0, HANDLE_MAX);
+}
+
+// Motivo do erro de formato, para cada tela mostrar o texto na sua língua.
+export type HandleErrorCode = "short" | "reserved" | "taken";
+export function handleFormatCode(handle: string): HandleErrorCode | null {
+  if (handle.length < HANDLE_MIN) return "short";
+  if (RESERVED_HANDLES.has(handle)) return "reserved";
+  return null;
 }
 
 // Erro de formato (null = formato válido; a disponibilidade é checada no servidor).

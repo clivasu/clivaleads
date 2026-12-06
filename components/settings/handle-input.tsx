@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, X } from "lucide-react";
 import { checkHandle } from "@/lib/actions/handle";
-import { handleFormatError, slugifyHandle, typingHandle } from "@/lib/handles";
+import { HANDLE_MIN, handleFormatCode, slugifyHandle, typingHandle, type HandleErrorCode } from "@/lib/handles";
+import { useI18n } from "@/components/i18n/provider";
+import { fmt } from "@/lib/i18n/config";
 import { cn } from "@/lib/utils";
 
 export type HandleStatus = "idle" | "checking" | "ok" | "taken";
@@ -21,6 +23,10 @@ export function HandleInput({
   id?: string;
   optional?: boolean; // no cadastro: vazio = usar parte do e-mail
 }) {
+  const { t } = useI18n();
+  const hm = t.auth.handle;
+  const text = (code: HandleErrorCode | undefined, handle: string) =>
+    code === "short" ? fmt(hm.short, { n: HANDLE_MIN }) : code === "reserved" ? fmt(hm.reserved, { handle }) : code === "taken" ? fmt(hm.takenBy, { handle }) : hm.taken;
   const [status, setStatus] = useState<HandleStatus>("idle");
   const [msg, setMsg] = useState<string | null>(null);
   const seq = useRef(0);
@@ -29,16 +35,16 @@ export function HandleInput({
     const handle = slugifyHandle(value);
     const set = (s: HandleStatus, m: string | null) => { setStatus(s); setMsg(m); onStatus?.(s); };
     if (!handle) { set("idle", null); return; }
-    const formatError = handleFormatError(handle);
-    if (formatError) { set("taken", formatError); return; }
+    const formatCode = handleFormatCode(handle);
+    if (formatCode) { set("taken", text(formatCode, handle)); return; }
     set("checking", null);
     const n = ++seq.current;
     const t = setTimeout(async () => {
       const res = await checkHandle(handle).catch(() => null);
       if (n !== seq.current) return; // resposta de uma digitação antiga
       if (!res) set("idle", null);
-      else if (res.available) set("ok", "Disponível");
-      else set("taken", res.error ?? "Já está em uso.");
+      else if (res.available) set("ok", hm.ok);
+      else set("taken", text(res.code, handle));
     }, 400);
     return () => clearTimeout(t);
     // onStatus é estável o bastante para não refazer a checagem
@@ -58,7 +64,7 @@ export function HandleInput({
       value={value}
       onChange={(e) => onChange(typingHandle(e.target.value))}
       onBlur={() => onChange(slugifyHandle(value))}
-      placeholder={optional ? "seu-nome" : "marco"}
+      placeholder={optional ? hm.placeholder : "marco"}
       className={cls}
       autoComplete="off"
       spellCheck={false}

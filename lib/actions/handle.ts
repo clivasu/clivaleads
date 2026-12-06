@@ -4,12 +4,13 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getCurrentOrg } from "@/lib/data/org";
-import { handleFormatError, officialHandleError, slugifyHandle } from "@/lib/handles";
+import { handleFormatCode, handleFormatError, officialHandleError, slugifyHandle, type HandleErrorCode } from "@/lib/handles";
 
 export interface HandleCheck {
   handle: string;
   available: boolean;
   error?: string;
+  code?: HandleErrorCode; // motivo, para a tela traduzir
 }
 
 // Diz se o identificador está livre. Usado no cadastro (sem login) e em
@@ -17,13 +18,13 @@ export interface HandleCheck {
 export async function checkHandle(raw: string): Promise<HandleCheck> {
   const handle = slugifyHandle(raw);
   const formatError = handleFormatError(handle);
-  if (formatError) return { handle, available: false, error: formatError };
+  if (formatError) return { handle, available: false, error: formatError, code: handleFormatCode(handle) ?? undefined };
   if (!isSupabaseConfigured) return { handle, available: true };
 
   // "cliva" e "clivame": só a conta oficial.
   const { data: { user } } = await (await createClient()).auth.getUser();
   const officialError = officialHandleError(handle, user?.email);
-  if (officialError) return { handle, available: false, error: officialError };
+  if (officialError) return { handle, available: false, error: officialError, code: "reserved" };
 
   const admin = createAdminClient();
   const { data } = await admin.from("organizations").select("id").eq("slug", handle).maybeSingle();
@@ -31,7 +32,7 @@ export async function checkHandle(raw: string): Promise<HandleCheck> {
 
   const org = await getCurrentOrg().catch(() => null);
   if (org?.id === data.id) return { handle, available: true };
-  return { handle, available: false, error: `"${handle}" já está em uso por outra conta.` };
+  return { handle, available: false, error: `"${handle}" já está em uso por outra conta.`, code: "taken" };
 }
 
 // Logo após o cadastro: aplica o identificador escolhido na organização
