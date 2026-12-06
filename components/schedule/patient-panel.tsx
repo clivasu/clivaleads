@@ -6,6 +6,7 @@ import type { Appt, Doctor, Patient, Status } from "@/lib/demo-schedule";
 import { STATUS_META, procColor, fmtHour } from "@/lib/demo-schedule";
 import { cn } from "@/lib/utils";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
+import { useOrgCountry } from "@/components/org-country";
 import type { AgendaSales } from "@/lib/data/sales";
 import { SalesOfferBox } from "./sales-offer-box";
 
@@ -27,7 +28,8 @@ export function PatientPanel({
 }) {
   const colorOf = procColorOf ?? procColor;
   const color = colorOf(appt.procedure);
-  const waHref = `https://wa.me/${normalizeWhatsapp(patient.phone)}?text=${encodeURIComponent(`Olá ${patient.name.split(" ")[0]}! Tudo bem?`)}`;
+  const country = useOrgCountry();
+  const waHref = `https://wa.me/${normalizeWhatsapp(patient.phone, country)}?text=${encodeURIComponent(`Olá ${patient.name.split(" ")[0]}! Tudo bem?`)}`;
 
   return (
     <>

@@ -7,6 +7,7 @@ import { Search, UserPlus, X, Phone, MessageCircle, AlertTriangle, CalendarDays,
 import { staffPatientDetail, staffSavePatient, type PortalPatientDetail } from "@/lib/actions/staff-portal";
 import type { PortalData } from "@/lib/staff/portal-shared";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
+import { useOrgCountry } from "@/components/org-country";
 import { iso } from "@/lib/demo-schedule";
 import { cn } from "@/lib/utils";
 
@@ -101,6 +102,7 @@ export function PortalPatients({ data, openId, onOpened }: { data: PortalData; o
 }
 
 function PatientDrawer({ id, data, onClose }: { id: string; data: PortalData; onClose: () => void }) {
+  const country = useOrgCountry();
   const router = useRouter();
   const secretary = data.me.role === "secretary";
   const isNew = id === "new";
@@ -177,7 +179,7 @@ function PatientDrawer({ id, data, onClose }: { id: string; data: PortalData; on
               {p.phone && (
                 <div className="flex gap-2">
                   <a href={`tel:${p.phone}`} className="lx-btn-pearl flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 text-sm text-ink-soft"><Phone className="h-4 w-4" /> Ligar</a>
-                  <a href={`https://wa.me/${normalizeWhatsapp(p.phone)}`} target="_blank" rel="noreferrer" className="lx-btn flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 text-sm"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
+                  <a href={`https://wa.me/${normalizeWhatsapp(p.phone, country)}`} target="_blank" rel="noreferrer" className="lx-btn flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 text-sm"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
                 </div>
               )}
             </>

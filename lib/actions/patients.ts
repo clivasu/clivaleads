@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getCurrentOrg } from "@/lib/data/org";
+import { isValidPhone, toCountry } from "@/lib/phone";
 import { patientSchema, type PatientInput } from "@/lib/patients";
 
 // Salva a ficha do paciente (cria se não tiver id). RLS: membros da clínica.
@@ -16,6 +17,7 @@ export async function savePatient(input: PatientInput): Promise<{ ok: boolean; i
   }
   const org = await getCurrentOrg();
   if (!org) return { ok: false, error: "Faça login." };
+  if (v.data.phone && !isValidPhone(v.data.phone, toCountry(org.country))) return { ok: false, error: "Telefone com DDD", field: "phone" };
   const supabase = await createClient();
   const { id, consent, ...p } = v.data;
 

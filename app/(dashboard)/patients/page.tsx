@@ -9,6 +9,7 @@ import {
   relativeDays, SITUATIONS, type Situation,
 } from "@/lib/patient-insights";
 import { buildWhatsappUrl } from "@/lib/whatsapp";
+import { toCountry } from "@/lib/phone";
 import { PatientFilters } from "@/components/patients/patient-filters";
 
 export const dynamic = "force-dynamic";
@@ -98,7 +99,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                       <div className="flex flex-col items-start gap-1">
                         <span className="text-slate-600">{formatPhone(p.phone)}</span>
                         <a
-                          href={buildWhatsappUrl(p.phone, patientMessage(p, org.name))}
+                          href={buildWhatsappUrl(p.phone, patientMessage(p, org.name), toCountry(org.country))}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-600"

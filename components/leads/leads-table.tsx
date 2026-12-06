@@ -9,6 +9,7 @@ import type { LeadStatus } from "@/lib/types";
 import { deleteLeadAction, updateLeadAction } from "@/lib/actions/leads";
 import { cn } from "@/lib/utils";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
+import { useOrgCountry } from "@/components/org-country";
 
 export interface LeadRow {
   id: string;
@@ -35,6 +36,7 @@ function fmt(d: string) {
 }
 
 export function LeadsTable({ leads, emptyText }: { leads: LeadRow[]; emptyText?: string }) {
+  const country = useOrgCountry();
   const [rows, setRows] = useState<LeadRow[]>(leads);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [editing, setEditing] = useState<LeadRow | null>(null);
@@ -119,7 +121,7 @@ export function LeadsTable({ leads, emptyText }: { leads: LeadRow[]; emptyText?:
                 <td className="px-5 py-3 text-center">
                   {l.phone ? (
                     <a
-                      href={`https://wa.me/${normalizeWhatsapp(l.phone)}`}
+                      href={`https://wa.me/${normalizeWhatsapp(l.phone, country)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"

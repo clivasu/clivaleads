@@ -43,7 +43,7 @@ describe("0020 acesso público", () => {
     expect(r.flow).toMatchObject({ id: f, status: "published" });
     expect(r.settings.seoTitle).toBe("x");
     expect(r.steps.map((s) => s.config.title)).toEqual(["Q1", "Q2"]);
-    expect(Object.keys(r.organization).sort()).toEqual(["default_message", "id", "instagram", "logo_url", "name", "primary_color", "slug", "whatsapp_number"]);
+    expect(Object.keys(r.organization).sort()).toEqual(["country", "default_message", "id", "instagram", "logo_url", "name", "primary_color", "slug", "whatsapp_number"]);
     expect(r.organization.id).toBe(a.orgId);
     expect(await call("clinica-a", "rascunho")).toBeNull();
     expect(await call("clinica-b", "pele")).toBeNull(); // funil de outra conta não abre por outro identificador

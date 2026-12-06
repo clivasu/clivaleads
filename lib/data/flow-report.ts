@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { getFlowById } from "@/lib/data/flows";
 import { listLeadsByFlow } from "@/lib/data/leads";
 import { normalizeTheme } from "@/lib/theme";
+import { toCountry } from "@/lib/phone";
 import { buildFlowReport, type FlowReport, type ReportAppointment, type ReportEvent, type ReportLead } from "@/lib/flow-report";
 
 // Dados do relatório em PDF de um funil. Lê em blocos de 1.000 linhas (limite
@@ -87,7 +88,7 @@ export async function loadFlowReport(flowId: string, orgId: string): Promise<Flo
     }
   }
 
-  const report = buildFlowReport({ flowName: flow.name, clinic, procedure: flow.procedure, steps: flow.steps, leads, events });
+  const report = buildFlowReport({ flowName: flow.name, clinic, procedure: flow.procedure, steps: flow.steps, leads, events, country: toCountry(flow.organization?.country) });
   const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   return { report, accent, fileName: `relatorio-${slugify(flow.name)}-${day}.pdf`, truncated };
 }

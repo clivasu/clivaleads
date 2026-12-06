@@ -1,15 +1,10 @@
 import type { ContactInfo, LeadAnswer } from "@/lib/types";
+import { DEFAULT_COUNTRY, normalizePhone, type CountryCode } from "@/lib/phone";
 
-// Normalizes a Brazilian phone into wa.me digits (adds country code 55 when
-// a bare DDD+number is given).
-export function normalizeWhatsapp(raw: string | null | undefined): string {
-  if (!raw) return "";
-  const digits = raw.replace(/\D/g, "");
-  if (!digits) return "";
-  // 55 também é DDD (RS): só é código do país quando sobram DDD + número.
-  if (digits.startsWith("55") && digits.length >= 12) return digits;
-  if (digits.length <= 11) return `55${digits}`;
-  return digits;
+// Dígitos do número para o wa.me. country é o país da clínica (organizations.country):
+// o número digitado sem código ganha o código desse país. Sem país, Brasil.
+export function normalizeWhatsapp(raw: string | null | undefined, country?: CountryCode | null): string {
+  return normalizePhone(raw, country ?? DEFAULT_COUNTRY);
 }
 
 // Builds a natural, human-sounding WhatsApp message from the lead's answers.
@@ -41,8 +36,7 @@ export function buildLeadMessage(
   return parts.join(" ");
 }
 
-export function buildWhatsappUrl(number: string, message: string): string {
-  const digits = normalizeWhatsapp(number);
-  const text = encodeURIComponent(message);
-  return `https://wa.me/${digits}?text=${text}`;
+export function buildWhatsappUrl(number: string, message?: string | null, country?: CountryCode | null): string {
+  const digits = normalizeWhatsapp(number, country);
+  return message == null ? `https://wa.me/${digits}` : `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }

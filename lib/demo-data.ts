@@ -13,6 +13,7 @@ export const demoOrg: Organization = {
   whatsapp_number: "5561999999999",
   default_message: "Fico no aguardo, obrigado!",
   instagram: "@clinicademo",
+  country: "BR",
 };
 
 export const demoFlows: PublicFlow[] = [

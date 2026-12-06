@@ -8,6 +8,16 @@ import { Button } from "@/components/ui/button";
 import { updateOrg } from "@/lib/actions/org";
 import { HandleInput, type HandleStatus } from "@/components/settings/handle-input";
 import { UploadButton } from "@/components/bio/upload-button";
+import { useI18n } from "@/components/i18n/provider";
+import { COUNTRY_CODES, countryLabel, isCountryCode, phoneExample, toCountry, type CountryCode } from "@/lib/phone";
+import type { Locale } from "@/lib/i18n/config";
+
+// Textos do país da clínica (o resto do formulário entra no dicionário na tradução das telas).
+const COUNTRY_TEXT: Record<Locale, { label: string; hint: string }> = {
+  pt: { label: "País da clínica", hint: "Números digitados sem o código do país (o seu e os dos pacientes) usam o código deste país no WhatsApp. Número de outro país: comece com + e o código." },
+  en: { label: "Clinic country", hint: "Numbers typed without a country code (yours and your patients') get this country's code on WhatsApp. For a number from another country, start with + and the code." },
+  es: { label: "País de la clínica", hint: "Los números escritos sin código de país (el tuyo y los de tus pacientes) usan el código de este país en WhatsApp. Para un número de otro país, empieza con + y el código." },
+};
 
 interface OrgLike {
   name: string;
@@ -17,6 +27,7 @@ interface OrgLike {
   whatsapp_number: string | null;
   instagram: string | null;
   default_message: string | null;
+  country?: string | null;
 }
 
 export function OrgSettingsForm({ org, baseUrl }: { org: OrgLike; baseUrl: string }) {
@@ -26,6 +37,9 @@ export function OrgSettingsForm({ org, baseUrl }: { org: OrgLike; baseUrl: strin
   const [handleStatus, setHandleStatus] = useState<HandleStatus>("idle");
   const [color, setColor] = useState(org.primary_color ?? "#7C3AED");
   const [whatsapp, setWhatsapp] = useState(org.whatsapp_number ?? "");
+  const [country, setCountry] = useState<CountryCode>(toCountry(org.country));
+  const { locale } = useI18n();
+  const ct = COUNTRY_TEXT[locale];
   const [instagram, setInstagram] = useState(org.instagram ?? "");
   const [message, setMessage] = useState(org.default_message ?? "");
   const [logo, setLogo] = useState<string | null>(org.logo_url ?? null);
@@ -35,7 +49,7 @@ export function OrgSettingsForm({ org, baseUrl }: { org: OrgLike; baseUrl: strin
     e.preventDefault();
     setMsg(null);
     startTransition(async () => {
-      const res = await updateOrg({ name, handle, primaryColor: color, whatsapp, instagram, defaultMessage: message, logoUrl: logo });
+      const res = await updateOrg({ name, handle, primaryColor: color, whatsapp, instagram, defaultMessage: message, logoUrl: logo, country });
       setMsg(res.ok ? { ok: true, text: "Salvo com sucesso." } : { ok: false, text: res.error ?? "Falha ao salvar." });
     });
   }
@@ -81,8 +95,16 @@ export function OrgSettingsForm({ org, baseUrl }: { org: OrgLike; baseUrl: strin
             </div>
           </div>
           <div className="grid gap-2">
+            <Label htmlFor="country">{ct.label}</Label>
+            <select id="country" value={country} onChange={(e) => { if (isCountryCode(e.target.value)) setCountry(e.target.value); }}
+              className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {COUNTRY_CODES.map((c) => <option key={c} value={c}>{countryLabel(c, locale)}</option>)}
+            </select>
+          </div>
+          <div className="grid gap-2">
             <Label htmlFor="whatsapp">WhatsApp</Label>
-            <Input id="whatsapp" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="5561999999999" />
+            <Input id="whatsapp" inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder={country === "BR" ? "5561999999999" : phoneExample(country)} />
+            <p className="text-xs text-slate-500">{ct.hint}</p>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="instagram">Instagram</Label>

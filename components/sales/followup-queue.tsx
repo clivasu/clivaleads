@@ -6,10 +6,12 @@ import { RULE_META, initials } from "@/lib/sales/config";
 import { followupQueue, nodeStat, num, type Metrics, type Model, type QueueItem } from "@/lib/sales/engine";
 import { RULE_KEYS, type RuleKey } from "@/lib/sales/types";
 import { RuleForm, waLink, type SalesApi } from "./inspector";
+import { useOrgCountry } from "@/components/org-country";
 import { SellerPicker, useSellerChoice } from "./seller-pick";
 
 // Fila do dia: quem cada regra manda chamar agora, com a mensagem pronta.
 export function FollowupQueue({ model, api, demo, onRules }: { model: Model; api: SalesApi; demo: boolean; onRules: () => void }) {
+  const country = useOrgCountry();
   const items = followupQueue(model);
   const [done, setDone] = useState<Set<string>>(new Set());
   const [err, setErr] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export function FollowupQueue({ model, api, demo, onRules }: { model: Model; api
                     <p className="mt-1 line-clamp-2 text-xs text-slate-600">{it.message}</p>
                   </div>
                   {it.wa && it.phone ? (
-                    <a href={waLink(it.phone, it.message)} target="_blank" rel="noreferrer" onClick={() => mark(it)}
+                    <a href={waLink(it.phone, it.message, country)} target="_blank" rel="noreferrer" onClick={() => mark(it)}
                       className="flex flex-none items-center gap-1 rounded-full bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-600"><MessageCircle className="h-3.5 w-3.5" />WhatsApp</a>
                   ) : (
                     <button type="button" onClick={() => mark(it)} title={it.wa ? "Paciente sem WhatsApp na ficha" : undefined}

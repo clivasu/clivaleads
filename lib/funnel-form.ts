@@ -1,4 +1,5 @@
 import type { FormField, LeadAnswer } from "@/lib/types";
+import { isValidPhone, type CountryCode } from "@/lib/phone";
 
 // Formulário do funil: validação dos campos e o que vai para o lead.
 // Nome, telefone e e-mail são colunas do lead; qualquer outro campo
@@ -7,13 +8,11 @@ import type { FormField, LeadAnswer } from "@/lib/types";
 export const CONTACT_FIELDS = new Set(["name", "phone", "email"]);
 
 // Mensagem de erro do campo, ou null quando está certo.
-export function fieldError(f: FormField, raw: string | undefined): string | null {
+// country: país da clínica (o telefone sem código do país é desse país).
+export function fieldError(f: FormField, raw: string | undefined, country?: CountryCode): string | null {
   const v = (raw ?? "").trim();
   if (!v) return f.required ? "Campo obrigatório" : null;
-  if (f.type === "tel") {
-    const d = v.replace(/\D/g, "");
-    return d.length >= 10 && d.length <= 13 ? null : "Informe o número com DDD";
-  }
+  if (f.type === "tel") return isValidPhone(v, country) ? null : "Informe o número com DDD";
   if (f.type === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? null : "E-mail inválido";
   return f.required && v.length < 2 ? "Preencha este campo" : null;
 }

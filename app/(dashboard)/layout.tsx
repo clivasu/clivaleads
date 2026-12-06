@@ -10,6 +10,7 @@ import { getCurrentOrg, getNavInfo } from "@/lib/data/org";
 import { getBillingState } from "@/lib/data/billing";
 import { isStripeConfigured } from "@/lib/stripe";
 import { I18nProvider } from "@/components/i18n/provider";
+import { OrgCountryProvider } from "@/components/org-country";
 import { getAppDict, getLocale } from "@/lib/i18n/server";
 import { fmt } from "@/lib/i18n/config";
 
@@ -27,7 +28,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [nav, locale, dict] = await Promise.all([getNavInfo(), getLocale(), getAppDict()]);
+  const [nav, locale, dict, currentOrg] = await Promise.all([getNavInfo(), getLocale(), getAppDict(), getCurrentOrg()]);
   const s = dict.shell;
 
   // Cobrança: sem assinatura ativa (ou em teste), vai escolher um plano.
@@ -49,6 +50,7 @@ export default async function DashboardLayout({
   }
   return (
     <I18nProvider locale={locale} dict={dict}>
+    <OrgCountryProvider country={currentOrg?.country}>
     <div className="relative flex min-h-screen bg-[#f3f5f7]">
       <Sidebar orgName={nav.orgName} userName={nav.userName} userRole={nav.userRole} isAdmin={nav.isAdmin} avatarUrl={nav.avatarUrl} orgLogo={nav.orgLogo} />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -79,6 +81,7 @@ export default async function DashboardLayout({
       <MobileNav orgName={nav.orgName} userName={nav.userName} isAdmin={nav.isAdmin} />
       <PwaInit />
     </div>
+    </OrgCountryProvider>
     </I18nProvider>
   );
 }

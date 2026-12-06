@@ -385,6 +385,8 @@ export interface Organization {
   whatsapp_number: string | null;
   default_message: string | null;
   instagram: string | null;
+  // País da clínica (ISO de 2 letras, migration 0024). Ausente em banco antigo = Brasil.
+  country?: string | null;
 }
 
 export interface Flow {

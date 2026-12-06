@@ -9,6 +9,8 @@ import { instagramUrl } from "@/lib/funnel-form";
 import { answerTitle } from "@/lib/personalize";
 import { STATUS_META, type Status } from "@/lib/demo-schedule";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
+import { getCurrentOrg } from "@/lib/data/org";
+import { toCountry } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +44,8 @@ export default async function LeadDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [lead, appointment] = await Promise.all([getLead(id), getLeadAppointment(id)]);
+  const [lead, appointment, org] = await Promise.all([getLead(id), getLeadAppointment(id), getCurrentOrg()]);
+  const country = toCountry(org?.country);
   if (!lead) notFound();
   const tier = tierFromScore(lead.score);
 
@@ -70,7 +73,7 @@ export default async function LeadDetailPage({
       {/* Ações de contato */}
       <div className="mb-4 flex flex-wrap gap-2">
         {lead.phone && (
-          <a href={`https://wa.me/${normalizeWhatsapp(lead.phone)}`} target="_blank" rel="noopener noreferrer"
+          <a href={`https://wa.me/${normalizeWhatsapp(lead.phone, country)}`} target="_blank" rel="noopener noreferrer"
             className="flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600">
             <MessageCircle className="h-4 w-4" /> Chamar no WhatsApp
           </a>

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getCurrentOrg } from "@/lib/data/org";
+import { isValidPhone, toCountry } from "@/lib/phone";
 import { deleteLead, updateLead, type LeadPatch } from "@/lib/data/leads";
 
 export interface LeadActionResult {
@@ -30,7 +31,8 @@ export async function updateLeadAction(id: string, patch: LeadPatch): Promise<Le
 
 const manualLeadSchema = z.object({
   name: z.string().trim().min(2, "Informe o nome").max(120),
-  phone: z.string().transform((v) => v.replace(/\D/g, "")).refine((v) => v.length >= 10 && v.length <= 13, "Telefone com DDD"),
+  // 8 a 15 dígitos aqui; a regra do país da clínica (no Brasil, 10 a 13) vem depois de achar a clínica.
+  phone: z.string().transform((v) => v.replace(/\D/g, "")).refine((v) => v.length >= 8 && v.length <= 15, "Telefone com DDD"),
   email: z.union([z.string().trim().email("E-mail inválido").max(200), z.literal("")]).optional(),
   procedure: z.string().trim().max(200).optional(),
   source: z.string().trim().max(60).optional(),
@@ -50,6 +52,7 @@ export async function createManualLead(input: ManualLeadInput): Promise<LeadActi
   const org = await getCurrentOrg();
   if (!org) return { ok: false, error: "Faça login." };
   const d = v.data;
+  if (!isValidPhone(d.phone, toCountry(org.country))) return { ok: false, error: "Telefone com DDD" };
   const supabase = await createClient();
   const score = d.interest === "hot" ? 80 : d.interest === "warm" ? 45 : 15;
   const { data, error } = await supabase.from("lead_sessions").insert({

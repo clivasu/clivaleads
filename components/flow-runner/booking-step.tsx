@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarCheck2, CalendarPlus, ChevronLeft, ChevronRight, Clock, Loader2, UserRound } from "lucide-react";
 import type { ContactInfo, FlowStep } from "@/lib/types";
+import { isValidPhone } from "@/lib/phone";
+import { useOrgCountry } from "@/components/org-country";
 import { addDays, applyBlockHours, blockMode, brToday, computeSlots, DEFAULT_BOOKING_SETTINGS, openDaysLabel } from "@/lib/booking/slots";
 
 // Bloco "Agendamento": o paciente escolhe um horário livre da Agenda da
@@ -63,6 +65,7 @@ export function BookingStep({
   finishOnConfirm?: boolean; // última etapa: conclui ao confirmar, sem botão "Continuar"
   onDone: (b: BookingDone) => void;
 }) {
+  const country = useOrgCountry();
   const c = step.config;
   // Datas escolhidas uma a uma pedem o calendário do mês; o resto, a faixa da semana.
   const monthView = (c.booking_view ?? (blockMode(c) === "dates" ? "month" : "week")) === "month";
@@ -78,7 +81,7 @@ export function BookingStep({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<BookingDone | null>(null);
   const ref = useRef<string>(newRef());
-  const askContact = (c.booking_ask_contact ?? true) && !(contact.name && (contact.phone ?? "").replace(/\D/g, "").length >= 10);
+  const askContact = (c.booking_ask_contact ?? true) && !(contact.name && isValidPhone(contact.phone, country));
 
   const load = useCallback(async (start: string, keepSelection = false) => {
     setDays(null);
@@ -124,7 +127,7 @@ export function BookingStep({
   }, [day]);
 
   const phoneDigits = phone.replace(/\D/g, "");
-  const canConfirm = Boolean(date && time && name.trim().length >= 2 && phoneDigits.length >= 10 && !busy);
+  const canConfirm = Boolean(date && time && name.trim().length >= 2 && isValidPhone(phone, country) && !busy);
 
   const finish = (b: BookingDone) => {
     setDone(b);

@@ -6,6 +6,8 @@ import { BRIDGE_SOURCE, REASON_MSG, REASON_TIPS, RULE_META, STEP_LABEL, fillMsg,
 import { brl, dLab, dayOfYmd, nodeStat, num, pct, stepOf, type Metrics, type Model } from "@/lib/sales/engine";
 import type { PlanConfig, RuleConfig, RuleKey, SalesFunnel, SalesGoal, SalesSeller } from "@/lib/sales/types";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
+import type { CountryCode } from "@/lib/phone";
+import { useOrgCountry } from "@/components/org-country";
 import { cardId, cardTitle, CARD_TYPE } from "./cards";
 import type { BoardNode } from "./layout";
 
@@ -21,7 +23,8 @@ export interface SalesApi {
   saveGoal: (g: SalesGoal | null) => Promise<string | null>;
 }
 
-export const waLink = (phone: string, text: string) => `https://wa.me/${normalizeWhatsapp(phone)}?text=${encodeURIComponent(text)}`;
+// country: país da clínica (useOrgCountry), para números digitados sem o código do país.
+export const waLink = (phone: string, text: string, country?: CountryCode) => `https://wa.me/${normalizeWhatsapp(phone, country)}?text=${encodeURIComponent(text)}`;
 const input = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-400 focus:outline-none";
 
 export function Panel({ title, onClose, children, wide }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
@@ -88,6 +91,7 @@ export function RuleForm({ rule, canEdit, api, compact }: { rule: RuleConfig; ca
 }
 
 function PeopleList({ model, rec, ctx }: { model: Model; rec: { p: string; d: number; a?: boolean; r?: string }[]; ctx: (r: { p: string; d: number; a?: boolean; r?: string }) => { status: string; msg: string } }) {
+  const country = useOrgCountry();
   if (!rec.length) return <p className="text-sm text-slate-500">Nenhuma paciente nesta etapa no período.</p>;
   const list = [...rec].reverse().slice(0, 6);
   return (
@@ -99,7 +103,7 @@ function PeopleList({ model, rec, ctx }: { model: Model; rec: { p: string; d: nu
           <li key={`${r.p}-${i}`} className="flex items-center gap-3 py-2.5">
             <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white">{initials(who.name)}</span>
             <div className="min-w-0 flex-1"><b className="block truncate text-sm text-slate-900">{who.name}</b><span className="text-xs text-slate-500">{dLab(r.d)} · {c.status}</span></div>
-            <a href={waLink(who.phone, c.msg)} target="_blank" rel="noreferrer" className="flex flex-none items-center gap-1 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
+            <a href={waLink(who.phone, c.msg, country)} target="_blank" rel="noreferrer" className="flex flex-none items-center gap-1 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
               <MessageCircle className="h-3.5 w-3.5" />WhatsApp
             </a>
           </li>

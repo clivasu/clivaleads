@@ -46,10 +46,22 @@ import { EXIT_DEFAULTS, GOTO_EXIT, lastMainIndex, nextLinear, resolveGoto } from
 import type { PublicFunnelConfig } from "@/lib/public-funnel-config";
 import { CookieSettingsLink } from "@/components/flow-runner/marketing-pixels";
 import { BookingStep } from "@/components/flow-runner/booking-step";
+import { OrgCountryProvider, useOrgCountry } from "@/components/org-country";
+import { phoneExample, toCountry, type CountryCode } from "@/lib/phone";
 import { extraAnswers, fieldError, mergeAnswers, safeFileUrl } from "@/lib/funnel-form";
 import { buildVars, definedVars, personalizeStep } from "@/lib/personalize";
 
-export function FlowRunner({
+// País da clínica: os componentes do funil (telefone do paciente, agendamento)
+// leem pelo useOrgCountry; o número da clínica no wa.me usa o mesmo país.
+export function FlowRunner(props: React.ComponentProps<typeof FlowRunnerInner>) {
+  return (
+    <OrgCountryProvider country={props.flow.organization.country}>
+      <FlowRunnerInner {...props} />
+    </OrgCountryProvider>
+  );
+}
+
+function FlowRunnerInner({
   flow,
   preview = false,
   theme,
@@ -90,6 +102,7 @@ export function FlowRunner({
 
   const whatsappNumber =
     flow.whatsapp_number || flow.organization.whatsapp_number || "";
+  const country = toCountry(flow.organization.country);
 
   // ---- Rastreio (definições das métricas em supabase/migrations/0013_events.sql) ----
   const ids = { flow_id: flow.id, organization_id: flow.organization_id };
@@ -392,7 +405,7 @@ export function FlowRunner({
                 const msg = custom
                   ? custom.replace(/\{nome\}/gi, contact.name ?? "").replace(/\{premio\}/gi, prize)
                   : buildLeadMessage(flow.procedure, all, flow.final_message, contact);
-                try { window.open(buildWhatsappUrl(whatsappNumber, msg), "_blank", "noopener"); } catch { /* noop */ }
+                try { window.open(buildWhatsappUrl(whatsappNumber, msg, country), "_blank", "noopener"); } catch { /* noop */ }
               }
             } else {
               pushAnswer(a);
@@ -420,7 +433,7 @@ export function FlowRunner({
     () => buildLeadMessage(flow.procedure, answers, flow.final_message, contact),
     [answers, contact, flow.procedure, flow.final_message],
   );
-  const waUrl = buildWhatsappUrl(whatsappNumber, message);
+  const waUrl = buildWhatsappUrl(whatsappNumber, message, country);
 
   const onWhatsappClick = () => {
     persistSession(answers, contact, "whatsapp");
@@ -674,8 +687,9 @@ function OpenAnswerStep({ step, initial, onSubmit }: { step: FlowStep; initial?:
   const required = c.answer_required ?? true;
   const [val, setVal] = useState(initial ?? "");
   const [touched, setTouched] = useState(false);
+  const country = useOrgCountry();
   const field = { name: c.save_as || "answer", label: "", type: c.save_as === "phone" ? "tel" : c.save_as === "email" ? "email" : "text", required } as FormField;
-  const err = fieldError(field, val) ?? (c.save_as === "name" && val.trim() && val.trim().length < 2 ? "Escreva seu nome" : null);
+  const err = fieldError(field, val, country) ?? (c.save_as === "name" && val.trim() && val.trim().length < 2 ? "Escreva seu nome" : null);
   const submit = () => { setTouched(true); if (!err) onSubmit(val.trim().slice(0, max)); };
   const common = {
     id: `${step.id}-answer`, value: val, maxLength: max, placeholder: c.placeholder || (long ? "Escreva aqui…" : "Sua resposta"),
@@ -1436,8 +1450,13 @@ function FaqStep({ step }: { step: FlowStep }) {
   );
 }
 
+// O exemplo padrão do telefone é brasileiro; fora do Brasil, mostra o formato do país.
+const telPlaceholder = (p: string | undefined, country: CountryCode) =>
+  country !== "BR" && (!p || p === "(00) 00000-0000") ? phoneExample(country) : p;
+
 function FormStep({ step, onSubmit }: { step: FlowStep; onSubmit: (c: ContactInfo, extras: LeadAnswer[]) => void }) {
   const c = step.config;
+  const country = useOrgCountry();
   const fields: FormField[] = c.fields ?? [
     { name: "name", label: "Nome", type: "text", required: true, placeholder: "Seu nome" },
     { name: "phone", label: "WhatsApp", type: "tel", required: true, placeholder: "(00) 00000-0000" },
@@ -1445,7 +1464,7 @@ function FormStep({ step, onSubmit }: { step: FlowStep; onSubmit: (c: ContactInf
   const [vals, setVals] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
-  const valid = fields.every((f) => !fieldError(f, vals[f.name]));
+  const valid = fields.every((f) => !fieldError(f, vals[f.name], country));
 
   const submit = () => {
     if (!valid) { setTouched(Object.fromEntries(fields.map((f) => [f.name, true]))); return; }
@@ -1462,7 +1481,7 @@ function FormStep({ step, onSubmit }: { step: FlowStep; onSubmit: (c: ContactInf
             <input
               id={`${step.id}-${f.name}`}
               type={f.type}
-              placeholder={f.placeholder}
+              placeholder={f.type === "tel" ? telPlaceholder(f.placeholder, country) : f.placeholder}
               autoComplete={f.name === "name" ? "name" : f.type === "tel" ? "tel" : f.type === "email" ? "email" : undefined}
               autoCapitalize={f.name === "instagram" ? "none" : undefined}
               value={vals[f.name] ?? ""}
@@ -1470,8 +1489,8 @@ function FormStep({ step, onSubmit }: { step: FlowStep; onSubmit: (c: ContactInf
               onChange={(e) => setVals((p) => ({ ...p, [f.name]: e.target.value }))}
               className="h-12 w-full rounded-xl border border-slate-200 px-4 text-base focus:border-[color:var(--brand)] focus:outline-none"
             />
-            {touched[f.name] && fieldError(f, vals[f.name]) && (
-              <p className="mt-1 text-xs text-rose-500">{fieldError(f, vals[f.name])}</p>
+            {touched[f.name] && fieldError(f, vals[f.name], country) && (
+              <p className="mt-1 text-xs text-rose-500">{fieldError(f, vals[f.name], country)}</p>
             )}
           </div>
         ))}

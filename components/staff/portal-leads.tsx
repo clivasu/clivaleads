@@ -7,6 +7,7 @@ import { CalendarPlus, MessageCircle, XCircle, Undo2, Flame, Search } from "luci
 import { staffSetLeadStatus } from "@/lib/actions/staff-portal";
 import type { PortalData, PortalLead } from "@/lib/staff/portal-shared";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
+import { useOrgCountry } from "@/components/org-country";
 import { cn } from "@/lib/utils";
 
 const GROUPS = [
@@ -32,6 +33,7 @@ const heat = (s: number) => (s >= 61 ? { label: "Quente", cls: "bg-rose-50 text-
 
 export function PortalLeads({ data, onSchedule }: { data: PortalData; onSchedule: (l: PortalLead) => void }) {
   const router = useRouter();
+  const country = useOrgCountry();
   const [group, setGroup] = useState<(typeof GROUPS)[number]["k"]>("new");
   const [q, setQ] = useState("");
   const [local, setLocal] = useState<Record<string, PortalLead["status"]>>({});
@@ -53,7 +55,7 @@ export function PortalLeads({ data, onSchedule }: { data: PortalData; onSchedule
     });
   };
 
-  const wa = (l: PortalLead) => `https://wa.me/${normalizeWhatsapp(l.phone)}?text=${encodeURIComponent(`Olá ${l.name.split(" ")[0]}! Aqui é da ${data.me.orgName}. Vi que você fez a avaliação${l.procedure ? ` de ${l.procedure}` : ""}. Posso te ajudar a agendar?`)}`;
+  const wa = (l: PortalLead) => `https://wa.me/${normalizeWhatsapp(l.phone, country)}?text=${encodeURIComponent(`Olá ${l.name.split(" ")[0]}! Aqui é da ${data.me.orgName}. Vi que você fez a avaliação${l.procedure ? ` de ${l.procedure}` : ""}. Posso te ajudar a agendar?`)}`;
 
   return (
     <div>

@@ -10,7 +10,8 @@ import { GOTO_EXIT, isNegativeAnswer, lastMainIndex, nextLinear, resolveGoto } f
 import { blockLabel } from "@/lib/block-catalog";
 import { answerTitle } from "@/lib/personalize";
 import { instagramUrl } from "@/lib/funnel-form";
-import { buildWhatsappUrl, normalizeWhatsapp } from "@/lib/whatsapp";
+import { buildWhatsappUrl } from "@/lib/whatsapp";
+import { isValidPhone, type CountryCode } from "@/lib/phone";
 
 export interface ReportAppointment { starts_at: string; status: string; procedure: string | null }
 
@@ -334,6 +335,7 @@ export interface BuildReportInput {
   leads: ReportLead[];
   events: ReportEvent[];
   now?: Date;
+  country?: CountryCode; // país da clínica, para o link do WhatsApp (padrão Brasil)
 }
 
 export function buildFlowReport(input: BuildReportInput): FlowReport {
@@ -452,7 +454,7 @@ export function buildFlowReport(input: BuildReportInput): FlowReport {
       const firstName = firstNameOf(l.name);
       const insta = l.answers.find((a) => /instagram/i.test(a.question_title));
       const message = greeting({ firstName, outcome, clinic: input.clinic, procedure: l.procedure ?? input.procedure, appointment: l.appointment });
-      const phone = l.phone && normalizeWhatsapp(l.phone).length >= 12 ? l.phone : null;
+      const phone = l.phone && isValidPhone(l.phone, input.country) ? l.phone : null;
       const longTypes = new Set(steps.filter((s) => s.type === "open_answer").map((s) => norm(s.config.title ?? "")));
       return {
         id: l.id, name: displayName(l.name), firstName, phone, email: l.email?.trim() || null,
@@ -464,7 +466,7 @@ export function buildFlowReport(input: BuildReportInput): FlowReport {
           .filter((a) => !/instagram/i.test(a.question_title) && (a.answer_label ?? "").trim())
           .map((a) => ({ question: answerTitle(a.question_title, l.name) || "Resposta", answer: a.answer_label.trim(), long: longTypes.has(norm(a.question_title)) || a.answer_label.length > 80 })),
         message,
-        whatsappUrl: phone ? buildWhatsappUrl(phone, message) : null,
+        whatsappUrl: phone ? buildWhatsappUrl(phone, message, input.country) : null,
         emailUrl: l.email ? emailUrl(l.email, input.flowName, message) : null,
       };
     })

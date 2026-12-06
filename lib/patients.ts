@@ -117,7 +117,8 @@ export const patientSchema = z.object({
   id: z.guid().optional(), // não .uuid(): o Zod 4 recusaria ids válidos no Postgres, como os do seed
   name: z.string().trim().min(2, "Informe o nome completo").max(160),
   phone: z.string().optional().transform((v) => { const d = onlyDigits(v ?? ""); return d ? d : null; })
-    .refine((v) => v === null || (v.length >= 10 && v.length <= 13), "Telefone com DDD"),
+    // 8 a 15 dígitos aqui; savePatient confere a regra do país da clínica (no Brasil, 10 a 13).
+    .refine((v) => v === null || (v.length >= 8 && v.length <= 15), "Telefone com DDD"),
   cpf: z.string().optional().transform((v) => { const d = onlyDigits(v ?? ""); return d ? d : null; })
     .refine((v) => v === null || isValidCpf(v), "CPF inválido"),
   rg: opt(30),

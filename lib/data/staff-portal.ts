@@ -21,7 +21,7 @@ export async function getPortalData(ctx: StaffCtx, token: string, days: number):
     access.professionalId ? db.from("schedule_professionals").select("name").eq("id", access.professionalId).eq("organization_id", org.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const me: StaffPublic = {
-    name: access.name, role: access.role, orgName: org.name, orgLogo: org.logo,
+    name: access.name, role: access.role, orgName: org.name, orgLogo: org.logo, country: org.country,
     professionalName: ((pro.data as { name?: string } | null)?.name) ?? null,
   };
   if (!secretary) return { token, demo: false, me, schedule, leads: [], funnels: null };

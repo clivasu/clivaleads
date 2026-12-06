@@ -1,5 +1,6 @@
 import type { ScheduleData } from "@/lib/data/schedule";
 import type { LeadStatus } from "@/lib/types";
+import type { CountryCode } from "@/lib/phone";
 
 // Tipos e períodos da área da equipe (usados no servidor e na tela).
 export type StaffRole = "secretary" | "professional";
@@ -9,6 +10,7 @@ export interface StaffPublic {
   orgName: string;
   orgLogo: string | null;
   professionalName: string | null;
+  country?: CountryCode; // país da clínica, para o link do WhatsApp
 }
 
 export interface PortalLead {

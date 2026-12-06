@@ -1,5 +1,6 @@
 "use client";
 
+import { OrgCountryProvider } from "@/components/org-country";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -69,6 +70,7 @@ export function StaffPortal({ data }: { data: PortalData }) {
   const logout = () => startLeaving(async () => { await staffLogout(token); router.refresh(); });
 
   return (
+    <OrgCountryProvider country={me.country}>
     <div className="relative">
       <div className="pointer-events-none absolute -top-40 left-1/2 h-[50rem] w-[26rem] -translate-x-1/2 rotate-[28deg] bg-gradient-to-b from-white/0 via-white/60 to-white/0 blur-2xl" aria-hidden />
 
@@ -157,6 +159,7 @@ export function StaffPortal({ data }: { data: PortalData }) {
         </p>
       </main>
     </div>
+    </OrgCountryProvider>
   );
 }
 

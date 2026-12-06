@@ -7,7 +7,10 @@ import {
   AlertTriangle, ArrowLeft, CalendarCheck2, CalendarClock, ClipboardList, Filter, Loader2, MessageCircle, Repeat2,
   Save, ShieldCheck, Stethoscope, Wallet,
 } from "lucide-react";
-import { ANAMNESIS, ageFrom, formatCpf, formatPhone, healthAlerts, onlyDigits, type Anamnesis } from "@/lib/patients";
+import { ANAMNESIS, ageFrom, formatCpf, formatPhone, healthAlerts, type Anamnesis } from "@/lib/patients";
+import { normalizeWhatsapp } from "@/lib/whatsapp";
+import { isValidPhone } from "@/lib/phone";
+import { useOrgCountry } from "@/components/org-country";
 import { answerTitle } from "@/lib/personalize";
 import { savePatient } from "@/lib/actions/patients";
 import type { PatientChartData, PatientRecord } from "@/lib/data/patients";
@@ -51,6 +54,7 @@ function Card({ title, icon: Icon, children, action }: { title: string; icon: ty
 type Form = Omit<PatientRecord, "created_at" | "updated_at" | "lead_session_id" | "consent_at"> & { consent: boolean };
 
 export function PatientChart({ data, isNew = false }: { data: PatientChartData; isNew?: boolean }) {
+  const country = useOrgCountry();
   const router = useRouter();
   const r = data.record;
   const [tab, setTab] = useState<"ficha" | "atendimentos" | "origem">(isNew ? "ficha" : "ficha");
@@ -99,8 +103,7 @@ export function PatientChart({ data, isNew = false }: { data: PatientChartData; 
     else router.refresh();
   });
 
-  const wa = onlyDigits(f.phone ?? "");
-  const waHref = wa.length >= 10 ? `https://wa.me/${wa.startsWith("55") ? wa : `55${wa}`}` : null;
+  const waHref = isValidPhone(f.phone, country) ? `https://wa.me/${normalizeWhatsapp(f.phone, country)}` : null;
   const err = (k: string) => (msg && !msg.ok && msg.field === k ? "border-rose-300" : "");
 
   return (

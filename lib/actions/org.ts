@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getCurrentOrg } from "@/lib/data/org";
 import { handleFormatError, officialHandleError, slugifyHandle } from "@/lib/handles";
+import { isCountryCode, toCountry } from "@/lib/phone";
 
 export interface UpdateOrgInput {
   name: string;
@@ -14,12 +15,18 @@ export interface UpdateOrgInput {
   instagram: string;
   defaultMessage: string;
   logoUrl?: string | null;
+  country?: string; // ISO de 2 letras (lib/phone.ts)
 }
 
 export async function updateOrg(input: UpdateOrgInput): Promise<{ ok: boolean; error?: string; handle?: string }> {
   if (!isSupabaseConfigured) return { ok: false, error: "Conecte o Supabase para salvar." };
   const org = await getCurrentOrg();
   if (!org) return { ok: false, error: "Nenhuma organização encontrada. Faça login." };
+
+  if (input.country !== undefined && !isCountryCode(input.country)) return { ok: false, error: "País inválido." };
+  // Só grava o país quando muda: antes da migration 0024 a coluna não existe
+  // e salvar o resto das configurações continua funcionando.
+  const countryPatch = input.country && input.country !== toCountry(org.country) ? { country: input.country } : {};
 
   const handle = slugifyHandle(input.handle);
   const formatError = handleFormatError(handle);
@@ -39,11 +46,15 @@ export async function updateOrg(input: UpdateOrgInput): Promise<{ ok: boolean; e
       instagram: input.instagram || null,
       default_message: input.defaultMessage || null,
       ...(input.logoUrl !== undefined ? { logo_url: input.logoUrl || null } : {}),
+      ...countryPatch,
     })
     .eq("id", org.id);
 
   if (error) {
     const dup = error.code === "23505" || /duplicate|unique/i.test(error.message);
+    if (!dup && "country" in countryPatch && /country/i.test(error.message)) {
+      return { ok: false, error: "O país da clínica ainda não pode ser salvo: falta aplicar a atualização do banco (0024)." };
+    }
     return { ok: false, error: dup ? `"${handle}" já está em uso por outra conta.` : error.message };
   }
 

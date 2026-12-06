@@ -101,7 +101,9 @@ export const bookingCreateSchema = z.object({
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   booking_ref: uuid, // gerado no navegador: reenvio não duplica
   name: text(120).pipe(z.string().min(2)),
-  phone: text(40).transform((v) => v.replace(/\D/g, "")).pipe(z.string().min(10).max(13)),
+  // 8 a 15 dígitos (padrão internacional): Espanha, Portugal e Chile têm 9 sem o código.
+  // A regra de cada país (no Brasil, de 10 a 13) fica no formulário do funil.
+  phone: text(40).transform((v) => v.replace(/\D/g, "")).pipe(z.string().min(8).max(15)),
   email: z.union([z.string().trim().email().max(200), z.literal("")]).optional(),
   lead: z.object({ id: uuid, token: z.string().min(10).max(200) }).optional(),
 });
