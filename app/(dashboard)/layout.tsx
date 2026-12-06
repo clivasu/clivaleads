@@ -9,6 +9,9 @@ import { redirect } from "next/navigation";
 import { getCurrentOrg, getNavInfo } from "@/lib/data/org";
 import { getBillingState } from "@/lib/data/billing";
 import { isStripeConfigured } from "@/lib/stripe";
+import { I18nProvider } from "@/components/i18n/provider";
+import { getAppDict, getLocale } from "@/lib/i18n/server";
+import { fmt } from "@/lib/i18n/config";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +27,8 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const nav = await getNavInfo();
+  const [nav, locale, dict] = await Promise.all([getNavInfo(), getLocale(), getAppDict()]);
+  const s = dict.shell;
 
   // Cobrança: sem assinatura ativa (ou em teste), vai escolher um plano.
   // O admin geral nunca é bloqueado.
@@ -37,22 +41,23 @@ export default async function DashboardLayout({
       const b = billing.billing;
       if (b?.status === "trialing" && b.trial_ends_at) {
         const days = Math.max(0, Math.ceil((new Date(b.trial_ends_at).getTime() - Date.now()) / 86400000));
-        banner = { tone: "info", text: days > 0 ? `Teste grátis: faltam ${days} dia${days === 1 ? "" : "s"}.` : "Seu teste grátis termina hoje." };
+        banner = { tone: "info", text: days > 1 ? fmt(s.trialLeft, { n: days }) : days === 1 ? s.trialLeftOne : s.trialEnds };
       } else if (b?.status === "past_due") {
-        banner = { tone: "warn", text: "Não conseguimos cobrar sua assinatura. Atualize o cartão para não perder o acesso." };
+        banner = { tone: "warn", text: s.pastDue };
       }
     }
   }
   return (
+    <I18nProvider locale={locale} dict={dict}>
     <div className="relative flex min-h-screen bg-[#f3f5f7]">
       <Sidebar orgName={nav.orgName} userName={nav.userName} userRole={nav.userRole} isAdmin={nav.isAdmin} avatarUrl={nav.avatarUrl} orgLogo={nav.orgLogo} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
         {!isSupabaseConfigured && (
           <div className="mx-3 mb-3 rounded-xl bg-amber-50 px-4 py-2 text-center text-xs text-amber-700 md:ml-0 md:mr-4">
-            Modo demonstração — Supabase não conectado. Dados de exemplo.{" "}
+            {s.demoMode}{" "}
             <Link href="/settings" className="font-semibold underline">
-              Como conectar
+              {s.howToConnect}
             </Link>
           </div>
         )}
@@ -60,7 +65,7 @@ export default async function DashboardLayout({
           <div className={banner.tone === "warn" ? "mx-3 mb-3 rounded-xl bg-amber-50 px-4 py-2 text-center text-xs text-amber-800 md:ml-0 md:mr-4" : "mx-3 mb-3 rounded-xl bg-emerald-50 px-4 py-2 text-center text-xs text-emerald-800 md:ml-0 md:mr-4"}>
             {banner.text}{" "}
             <Link href="/settings#plano" className="font-semibold underline">
-              {banner.tone === "warn" ? "Atualizar pagamento" : "Ver plano"}
+              {banner.tone === "warn" ? s.updatePayment : s.seePlan}
             </Link>
           </div>
         )}
@@ -74,5 +79,6 @@ export default async function DashboardLayout({
       <MobileNav orgName={nav.orgName} userName={nav.userName} isAdmin={nav.isAdmin} />
       <PwaInit />
     </div>
+    </I18nProvider>
   );
 }

@@ -24,6 +24,9 @@ import {
 import { ClivaLogo } from "@/components/brand/logo";
 import { SignOutButton } from "./sign-out-button";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/components/i18n/provider";
+import { LanguageSelect } from "@/components/i18n/language-select";
+import type { AppDict } from "@/lib/i18n/app";
 
 type NavIcon = FC<IconProps>;
 
@@ -38,27 +41,23 @@ interface NavGroup {
   items: NavItem[];
 }
 
-const GROUPS: NavGroup[] = [
-  { items: [{ href: "/dashboard", label: "Dashboard", Icon: Category }] },
+const groups = (s: AppDict["shell"]): NavGroup[] => [
+  { items: [{ href: "/dashboard", label: s.nav.dashboard, Icon: Category }] },
   {
-    label: "Gestão",
+    label: s.groups.manage,
     items: [
-      { href: "/schedule", label: "Agenda", Icon: Calendar },
-      { href: "/patients", label: "Pacientes", Icon: Profile },
-      { href: "/sales", label: "Ecossistema", Icon: Hierarchy },
-      { href: "/flows", label: "Funis", Icon: Filter },
-      { href: "/bio", label: "Link na Bio", Icon: Link21 },
-      { href: "/leads", label: "Leads", Icon: Profile2User },
+      { href: "/schedule", label: s.nav.schedule, Icon: Calendar },
+      { href: "/patients", label: s.nav.patients, Icon: Profile },
+      { href: "/sales", label: s.nav.sales, Icon: Hierarchy },
+      { href: "/flows", label: s.nav.flows, Icon: Filter },
+      { href: "/bio", label: s.nav.bio, Icon: Link21 },
+      { href: "/leads", label: s.nav.leads, Icon: Profile2User },
     ],
   },
   {
-    label: "Análise",
-    items: [{ href: "/analytics", label: "Analytics", Icon: Chart2 }],
+    label: s.groups.analysis,
+    items: [{ href: "/analytics", label: s.nav.analytics, Icon: Chart2 }],
   },
-];
-
-const BOTTOM: NavItem[] = [
-  { href: "/settings", label: "Configurações", Icon: Setting2 },
 ];
 
 const ACTIVE_COLOR = "#15803d"; // green-700
@@ -74,6 +73,10 @@ export interface SidebarProps {
 }
 
 export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLogo }: SidebarProps = {}) {
+  const { t } = useI18n();
+  const s = t.shell;
+  const GROUPS = groups(s);
+  const BOTTOM: NavItem[] = [{ href: "/settings", label: s.nav.settings, Icon: Setting2 }];
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const initials = (userName || orgName || "P")
@@ -131,7 +134,7 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
         </Link>
         <button
           onClick={() => setCollapsed((v) => !v)}
-          aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+          aria-label={collapsed ? s.expand : s.collapse}
           className="flex h-7 w-7 items-center justify-center rounded-full border bg-white text-slate-500 transition-colors hover:bg-slate-50"
         >
           <ArrowLeft2
@@ -149,7 +152,7 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
             "flex w-full items-center rounded-xl border border-white/60 bg-white/50 backdrop-blur transition-colors hover:bg-white/70",
             collapsed ? "justify-center p-2" : "gap-3 p-3",
           )}
-          title="Trocar de clínica"
+          title={s.switchClinic}
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-emerald-50">
             {orgLogo ? (
@@ -163,10 +166,10 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
             <>
               <span className="min-w-0 flex-1 text-left">
                 <span className="block truncate text-sm font-semibold text-slate-900">
-                  {orgName || "Minha Clínica"}
+                  {orgName || s.myClinic}
                 </span>
                 <span className="block truncate text-xs text-slate-400">
-                  Pré-atendimento
+                  {s.preScreening}
                 </span>
               </span>
               <ArrowDown2 size={16} color={IDLE_COLOR} />
@@ -199,10 +202,10 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
           <div className="mt-5">
             {!collapsed && (
               <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Plataforma
+                {s.groups.platform}
               </p>
             )}
-            <NavLink href="/admin" label="Admin geral" Icon={ShieldTick} />
+            <NavLink href="/admin" label={s.nav.admin} Icon={ShieldTick} />
           </div>
         )}
       </nav>
@@ -215,15 +218,16 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
           ))}
           <a
             href="mailto:suporte@cliva.app"
-            title={collapsed ? "Suporte" : undefined}
+            title={collapsed ? s.nav.support : undefined}
             className={cn(
               "group flex items-center rounded-lg text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900",
               collapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2.5",
             )}
           >
             <MessageQuestion size={22} variant="Bulk" color={IDLE_COLOR} />
-            {!collapsed && <span>Suporte</span>}
+            {!collapsed && <span>{s.nav.support}</span>}
           </a>
+          {!collapsed && <LanguageSelect className="px-3 py-1.5" />}
         </div>
 
         <div
@@ -242,13 +246,13 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
             <>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-slate-900">
-                  {userName || "Minha conta"}
+                  {userName || s.myAccount}
                 </span>
                 <span className="block truncate text-xs text-slate-400">
-                  {userRole || "Proprietário"}
+                  {userRole || s.owner}
                 </span>
               </span>
-              <SignOutButton className="text-slate-400 transition-colors hover:text-red-500 disabled:opacity-50">
+              <SignOutButton label={s.nav.signOut} className="text-slate-400 transition-colors hover:text-red-500 disabled:opacity-50">
                 <LogoutCurve size={20} color="currentColor" />
               </SignOutButton>
             </>

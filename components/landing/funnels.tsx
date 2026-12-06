@@ -4,15 +4,11 @@ import { MousePointerClick } from "lucide-react";
 import { FlowRunner } from "@/components/flow-runner/flow-runner";
 import { demoFlows } from "@/lib/demo-data";
 import { Reveal } from "@/components/landing/motion";
-
-const STEPS = [
-  ["Escolha um modelo", "Comece por um funil pronto da sua especialidade, com perguntas que já funcionam."],
-  ["Ajuste os blocos", "Troque textos e fotos, inclua roleta, vídeo, antes e depois ou gráfico de diagnóstico."],
-  ["Publique o link", "Use na bio, no anúncio ou no WhatsApp, com Pixel e UTMs para medir cada campanha."],
-  ["Receba no WhatsApp", "A pessoa chega com nome, caso e nível de interesse. Dali, vira horário na agenda."],
-];
+import { useSite } from "@/components/landing/site-i18n";
 
 export function FunnelSteps() {
+  const { s } = useSite();
+  const STEPS = s.funnelSteps.map((x) => [x.t, x.d]);
   return (
     <ol className="mt-10 space-y-2">
       {STEPS.map(([t, d], i) => (
@@ -32,6 +28,7 @@ export function FunnelSteps() {
 
 // Celular de vidro com um funil de verdade rodando (dá para responder).
 export function LivePhone() {
+  const { s } = useSite();
   const flow = demoFlows.find((f) => f.slug === "rinomodelacao-clinica-demo") ?? demoFlows[0];
   return (
     <div className="relative mx-auto w-full max-w-[340px]">
@@ -43,7 +40,7 @@ export function LivePhone() {
         </div>
       </div>
       <div className="lx-glass lx-rim absolute -left-4 -top-5 z-20 flex -rotate-[6deg] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-ink md:-left-12">
-        <MousePointerClick className="h-3.5 w-3.5 text-lagoon-600" /> Experimente: é um funil de verdade
+        <MousePointerClick className="h-3.5 w-3.5 text-lagoon-600" /> {s.tryIt}
       </div>
     </div>
   );

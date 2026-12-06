@@ -1,7 +1,9 @@
 import { SearchNormal1, Notification } from "iconsax-reactjs";
 import { BookingNotifications } from "@/components/dashboard/booking-notifications";
+import { getAppDict } from "@/lib/i18n/server";
 
-export function Topbar() {
+export async function Topbar() {
+  const s = (await getAppDict()).shell;
   return (
     <header className="flex items-center gap-4 px-3 py-3 md:pl-1 md:pr-4">
       <div className="relative flex-1 max-w-2xl">
@@ -12,14 +14,14 @@ export function Topbar() {
         />
         <input
           type="search"
-          placeholder="Buscar pacientes, profissionais, agendamentos..."
+          placeholder={s.search}
           className="h-11 w-full rounded-full border-0 bg-white pl-11 shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-200/70 pr-4 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-300"
         />
       </div>
 
       <div className="ml-auto flex items-center gap-3">
         <button
-          aria-label="Notificações"
+          aria-label={s.notifications}
           className="relative flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200"
         >
           <Notification size={20} variant="Bulk" color="#475569" />

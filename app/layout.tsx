@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Poppins, Libre_Franklin, Roboto, PT_Serif, Playfair_Display, Dancing_Script } from "next/font/google";
 import "./globals.css";
 import { siteUrl } from "@/lib/site-url";
+import { HTML_LANG_SCRIPT } from "@/lib/i18n/config";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -30,6 +31,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
+      <head>
+        {/* Acerta o lang da página (pt, en ou es) sem deixar o site dinâmico. */}
+        <script dangerouslySetInnerHTML={{ __html: HTML_LANG_SCRIPT }} />
+      </head>
       <body className={`${fontVars} font-sans`}>{children}</body>
     </html>
   );

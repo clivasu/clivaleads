@@ -10,32 +10,36 @@ import {
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SignOutButton } from "./sign-out-button";
+import { useI18n } from "@/components/i18n/provider";
+import { LanguageSelect } from "@/components/i18n/language-select";
 
 // Navegação do celular (o menu lateral só aparece a partir de telas médias).
 type Item = { href: string; label: string; Icon: React.FC<IconProps> };
 
-const TABS: Item[] = [
-  { href: "/dashboard", label: "Início", Icon: Category },
-  { href: "/schedule", label: "Agenda", Icon: Calendar },
-  { href: "/patients", label: "Pacientes", Icon: Profile },
-  { href: "/leads", label: "Leads", Icon: Profile2User },
-];
-const MORE: Item[] = [
-  { href: "/sales", label: "Ecossistema", Icon: Hierarchy },
-  { href: "/flows", label: "Funis", Icon: Filter },
-  { href: "/bio", label: "Link na Bio", Icon: Link21 },
-  { href: "/analytics", label: "Analytics", Icon: Chart2 },
-  { href: "/settings", label: "Configurações", Icon: Setting2 },
-];
 
 const ACTIVE = "#15803d";
 const IDLE = "#64748b";
 
 export function MobileNav({ orgName, userName, isAdmin }: { orgName?: string; userName?: string; isAdmin?: boolean }) {
+  const { t } = useI18n();
+  const s = t.shell;
+  const TABS: Item[] = [
+    { href: "/dashboard", label: s.nav.home, Icon: Category },
+    { href: "/schedule", label: s.nav.schedule, Icon: Calendar },
+    { href: "/patients", label: s.nav.patients, Icon: Profile },
+    { href: "/leads", label: s.nav.leads, Icon: Profile2User },
+  ];
+  const MORE: Item[] = [
+    { href: "/sales", label: s.nav.sales, Icon: Hierarchy },
+    { href: "/flows", label: s.nav.flows, Icon: Filter },
+    { href: "/bio", label: s.nav.bio, Icon: Link21 },
+    { href: "/analytics", label: s.nav.analytics, Icon: Chart2 },
+    { href: "/settings", label: s.nav.settings, Icon: Setting2 },
+  ];
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const isActive = (href: string) => (href === "/dashboard" ? pathname === href : pathname.startsWith(href));
-  const items = isAdmin ? [...MORE, { href: "/admin", label: "Admin geral", Icon: ShieldTick }] : MORE;
+  const items = isAdmin ? [...MORE, { href: "/admin", label: s.nav.admin, Icon: ShieldTick }] : MORE;
   const moreActive = items.some((i) => isActive(i.href));
 
   // Fecha a folha ao trocar de página e com a tecla Esc.
@@ -54,16 +58,16 @@ export function MobileNav({ orgName, userName, isAdmin }: { orgName?: string; us
         <div className="fixed inset-0 z-40 bg-slate-900/30 md:hidden" onClick={() => setOpen(false)}>
           <div
             role="dialog"
-            aria-label="Mais opções"
+            aria-label={s.moreOptions}
             onClick={(e) => e.stopPropagation()}
             className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white px-4 pt-4 shadow-2xl pb-[calc(4.75rem+env(safe-area-inset-bottom))]"
           >
             <div className="mb-3 flex items-center justify-between px-1">
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-slate-900">{orgName || "Sua clínica"}</p>
+                <p className="truncate text-sm font-semibold text-slate-900">{orgName || s.yourClinic}</p>
                 {userName && <p className="truncate text-xs text-slate-500">{userName}</p>}
               </div>
-              <button type="button" onClick={() => setOpen(false)} aria-label="Fechar" className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100">
+              <button type="button" onClick={() => setOpen(false)} aria-label={s.close} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -78,17 +82,18 @@ export function MobileNav({ orgName, userName, isAdmin }: { orgName?: string; us
                 );
               })}
               <a href="mailto:suporte@cliva.app" className="flex min-h-12 items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-3 text-sm font-medium text-slate-700">
-                <MessageQuestion size={20} variant="Bulk" color={IDLE} /> Suporte
+                <MessageQuestion size={20} variant="Bulk" color={IDLE} /> {s.nav.support}
               </a>
-              <SignOutButton className="flex min-h-12 items-center gap-2.5 rounded-xl bg-rose-50 px-3 py-3 text-left text-sm font-medium text-rose-700 disabled:opacity-50">
-                <LogoutCurve size={20} color="currentColor" /> Sair
+              <SignOutButton label={s.nav.signOut} className="flex min-h-12 items-center gap-2.5 rounded-xl bg-rose-50 px-3 py-3 text-left text-sm font-medium text-rose-700 disabled:opacity-50">
+                <LogoutCurve size={20} color="currentColor" /> {s.nav.signOut}
               </SignOutButton>
             </nav>
+            <LanguageSelect className="mt-3 rounded-xl bg-slate-50 px-3 py-2" />
           </div>
         </div>
       )}
 
-      <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <nav aria-label={s.mainNav} className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <div className="grid h-[60px] grid-cols-5">
           {TABS.map(({ href, label, Icon }) => {
             const on = isActive(href) && !open;
@@ -103,7 +108,7 @@ export function MobileNav({ orgName, userName, isAdmin }: { orgName?: string; us
           <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
             className={cn("flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium", open || moreActive ? "text-emerald-700" : "text-slate-500")}>
             <HamburgerMenu size={22} color={open || moreActive ? ACTIVE : IDLE} />
-            Mais
+            {s.nav.more}
           </button>
         </div>
       </nav>
