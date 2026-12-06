@@ -15,10 +15,13 @@ export async function proxy(request: NextRequest) {
   const saved = request.cookies.get(LANG_COOKIE)?.value;
 
   // Site em 3 línguas: quem abre "/" vai para a versão da língua escolhida
-  // antes (cookie) ou, na primeira visita, a do navegador. Robôs sem
-  // Accept-Language ficam no português.
+  // antes (cookie) ou, na primeira visita, a do navegador. Quem está no
+  // Brasil ou em Portugal fica no português mesmo com o navegador em outra
+  // língua, e robôs sem Accept-Language também.
   if (path === "/" && !request.nextUrl.searchParams.has("lang")) {
-    const lang = isLocale(saved) ? saved : pickLocale(request.headers.get("accept-language"));
+    const country = request.headers.get("x-vercel-ip-country");
+    const lusophone = country === "BR" || country === "PT";
+    const lang = isLocale(saved) ? saved : lusophone ? "pt" : pickLocale(request.headers.get("accept-language"));
     if (lang !== "pt") {
       const url = request.nextUrl.clone();
       url.pathname = SITE_PATH[lang];
