@@ -16,7 +16,9 @@ import { FunnelEditor, FunnelOnboarding } from "./funnel-editor";
 import { Inspector, Panel, type SalesApi } from "./inspector";
 import { layout } from "./layout";
 import { Replay } from "./replay";
+import { FunnelFocus } from "./focus";
 import { EcoTour } from "./tour";
+import { useI18n } from "@/components/i18n/provider";
 import { DoctorsPanel, GoalEditor, GoalPanel, Section, TeamEditor, TeamPanel, usePersisted } from "./team";
 
 // O painel fica em cima do quadro. A apresentação do mês está guardada (deck.tsx) e volta depois.
@@ -57,6 +59,7 @@ function hopsFor(model: Model, e: Pick<Ev, "f" | "k" | "n" | "a" | "s" | "to">):
 
 export function SalesApp({ data: initial, storageKey }: { data: SalesData; storageKey: string }) {
   const router = useRouter();
+  const { t, tag } = useI18n();
   // Dados do servidor; no modo exemplo as mudanças ficam só na tela.
   const [src, setSrc] = useState(initial);
   const [data, setData] = useState(initial);
@@ -214,7 +217,10 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
     return () => { cancelAnimationFrame(t); document.body.style.overflow = prev; };
   }, [full]);
   // Esc sai da tela cheia (quando nenhum painel ou editor está aberto: o Esc fecha ele primeiro).
-  const blocking = !!(sel || rulesOpen || editor || picker || teamEd || goalEd || tour);
+  // Foco: um ou mais funis em tela cheia (toque no nome da faixa).
+  const [focus, setFocus] = useState<string[] | null>(null);
+  const openFocus = (id: string) => { setSel(null); setRulesOpen(false); setFocus([id]); };
+  const blocking = !!(sel || rulesOpen || editor || picker || teamEd || goalEd || tour || focus);
   useEffect(() => {
     if (!full || blocking) return;
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
@@ -274,10 +280,11 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
     >
       {full && <DashboardStrip model={model} m={m} pv={pv} p={p} compact goal={goal} min={stripMin} onMin={setStripMin} />}
       <div className={full ? "relative min-h-0 flex-1" : "relative"}>
-        <Board ref={board} model={model} m={m} periodLabel={p.lab} storageKey={storageKey} selected={sel} live={live} hud={hudText(mToday)}
+        <Board ref={board} model={model} m={m} periodLabel={p.lab} storageKey={storageKey} selected={sel} live={live} hud={hudText(mToday, t.ecoFocus, tag)}
           canEdit={data.canEdit} onOpen={(id) => { setSel(id); if (id) setRulesOpen(false); }} onRules={() => { setSel(null); setRulesOpen(true); }}
           onNewFunnel={() => setPicker(true)} height={full ? "100%" : "max(520px, calc(100dvh - 300px))"}
-          expanded={full} onExpand={() => setFull((v) => !v)} onTour={openTour} />
+          expanded={full} onExpand={() => setFull((v) => !v)} onTour={openTour}
+          onFocus={openFocus} onLive={() => { if (replay) closeReplay(); else setLive((v) => !v); }} />
         {replay && <Replay model={model} board={board} hops={replayHops} onClose={closeReplay} />}
         {tour && model.byId.has(tour) && <EcoTour key={tour} model={model} funnelId={tour} board={board} onClose={() => setTour(null)} />}
         {node && (
@@ -362,6 +369,10 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
           <FollowupQueue model={model} api={api} demo={local} onRules={() => { setTab("quadro"); setRulesOpen(true); }} />
           <OffRules model={model} />
         </>
+      )}
+
+      {focus && tab === "quadro" && (
+        <FunnelFocus model={model} m={m} p={p} pk={pk} onPeriod={setPk} ids={focus} onIds={setFocus} onClose={() => setFocus(null)} />
       )}
 
       {picker && createPortal(
