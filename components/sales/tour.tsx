@@ -7,18 +7,20 @@ import { RULE_META, STEP_LABEL } from "@/lib/sales/config";
 import { brl, num, stepOf, type Model } from "@/lib/sales/engine";
 import type { OfferKind } from "@/lib/sales/types";
 import type { BoardHandle } from "./board";
+import { useI18n } from "@/components/i18n/provider";
+import type { AppDict } from "@/lib/i18n/app";
 
 // Tour do ecossistema: o fundo fica desfocado, o bloco da vez fica em destaque
 // e um cartão explica como ele funciona. A pessoa segue, volta, deixa passar
 // sozinho ou sai quando quiser.
 
-interface Step { id?: string; sel?: string; title: string; kicker?: string; body: string[] }
+interface Step { id?: string; sel?: string; cam?: string; title: string; kicker?: string; body: string[] }
 
 const AUTO_MS = 9000;
 const PAD = 12;
 const REDUCED = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-export function tourSteps(model: Model, funnelId: string): Step[] {
+export function tourSteps(model: Model, funnelId: string, T: AppDict["ecoFocus"]): Step[] {
   const f = model.byId.get(funnelId) ?? model.funnels[0];
   if (!f) return [];
   const c = f.id;
@@ -142,6 +144,10 @@ export function tourSteps(model: Model, funnelId: string): Step[] {
       ],
     },
     {
+      sel: `[data-lane-focus="${c}"]`, cam: `lane:${c}`, kicker: T.tour.focusKicker, title: T.tour.focusTitle,
+      body: [...T.tour.focusBody],
+    },
+    {
       sel: '[data-tour="tools"]', kicker: "Ferramentas", title: "Ferramentas do quadro",
       body: [
         "De cima para baixo: regras de follow-up (ligar, desligar e editar as mensagens), novo funil a partir de um modelo, organizar os cards, desfazer e o ponto de interrogação, que abre este tour de novo.",
@@ -149,12 +155,8 @@ export function tourSteps(model: Model, funnelId: string): Step[] {
       ],
     },
     {
-      sel: '[data-tour="hud"]', kicker: "Ao vivo", title: "O dia acontecendo",
-      body: [
-        "Aqui fica o dia de hoje em tempo real: entradas, ofertas aceitas e faturamento.",
-        "Quando algo acontece, uma bolinha com as iniciais da paciente anda pelo caminho que ela fez no quadro.",
-        "Use Reviver o dia, no topo, para assistir o dia inteiro de novo em poucos segundos.",
-      ],
+      sel: '[data-tour="hud"]', kicker: T.tour.hudKicker, title: T.tour.hudTitle,
+      body: [...T.tour.hudBody],
     },
     {
       title: "Pronto, esse é o seu ecossistema",
@@ -175,7 +177,8 @@ export function EcoTour({ model, funnelId, board, onClose }: {
   board: React.RefObject<BoardHandle | null>;
   onClose: () => void;
 }) {
-  const [steps] = useState(() => tourSteps(model, funnelId));
+  const { t } = useI18n();
+  const [steps] = useState(() => tourSteps(model, funnelId, t.ecoFocus));
   const [i, setI] = useState(0);
   const [auto, setAuto] = useState(false);
   const [hole, setHole] = useState<R | null>(null);
@@ -192,7 +195,7 @@ export function EcoTour({ model, funnelId, board, onClose }: {
   useEffect(() => {
     document.querySelector('[data-tour="board"]')?.scrollIntoView({ block: innerWidth < 640 ? "start" : "center", behavior: REDUCED ? "auto" : "smooth" });
   }, []);
-  useEffect(() => { if (st?.id) board.current?.focus(st.id); }, [st, board]);
+  useEffect(() => { const to = st?.id ?? st?.cam; if (to) board.current?.focus(to); }, [st, board]);
 
   // segue o bloco enquanto a câmera anda (e se a tela rolar ou mudar de tamanho)
   useEffect(() => {

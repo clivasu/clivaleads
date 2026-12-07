@@ -1,7 +1,10 @@
 "use client";
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { CircleHelp, LayoutGrid, Maximize2, Minimize2, Minus, Plus, SlidersHorizontal, Undo2 } from "lucide-react";
+import { CircleHelp, LayoutGrid, Maximize2, Minimize2, Minus, Plus, ScanSearch, SlidersHorizontal, Undo2 } from "lucide-react";
+import { useI18n } from "@/components/i18n/provider";
+import type { AppDict } from "@/lib/i18n/app";
+import { fmt } from "@/lib/i18n/config";
 import { PLAN_COLOR, initials } from "@/lib/sales/config";
 import { brl, nodeStat, num, type Metrics, type Model } from "@/lib/sales/engine";
 import { CARD_TYPE, CardBody, cardTitle } from "./cards";
@@ -35,11 +38,15 @@ interface Props {
   expanded: boolean;
   onExpand: () => void;
   onTour?: () => void;
+  onFocus: (funnelId: string) => void;
+  onLive: () => void;
 }
 
 export const Board = forwardRef<BoardHandle, Props>(function Board(
-  { model, m, periodLabel, storageKey, selected, live, hud, canEdit, onOpen, onRules, onNewFunnel, height, expanded, onExpand, onTour }, ref,
+  { model, m, periodLabel, storageKey, selected, live, hud, canEdit, onOpen, onRules, onNewFunnel, height, expanded, onExpand, onTour, onFocus, onLive }, ref,
 ) {
+  const { t } = useI18n();
+  const T = t.ecoFocus;
   const base = useMemo(() => layout(model), [model]);
   const posKey = `cliva-eco-pos:${storageKey}`;
   const [pos, setPos] = useState<Record<string, [number, number]>>({});
@@ -192,7 +199,9 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
   useImperativeHandle(ref, () => ({
     fit,
     focus(id) {
-      const el = cv.current, n = nmRef.current.get(id);
+      // "lane:<id>" mira o título da faixa (nome do funil, que abre o foco)
+      const li = id.startsWith("lane:") ? model.funnels.findIndex((f) => f.id === id.slice(5)) : -1;
+      const el = cv.current, n = li >= 0 ? { x: LANE_X, y: laneY(li), w: 640, h: 90 } : nmRef.current.get(id);
       if (!el || !n) return;
       const W = el.clientWidth, H = el.clientHeight;
       const z = clamp(Math.min((W * 0.6) / n.w, (H * 0.42) / n.h, W < 640 ? 0.75 : 1), 0.35, 1);
@@ -212,7 +221,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
       toks.current.push(t);
       if (!raf.current) raf.current = requestAnimationFrame(frame);
     },
-  }), [frame, fit]);
+  }), [frame, fit, model.funnels]);
   useEffect(() => () => { cancelAnimationFrame(raf.current); }, []);
 
   const label = (e: BoardEdge) => {
@@ -246,7 +255,10 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
       <div className={s.world} style={{ transform: `translate(${V.x}px,${V.y}px) scale(${V.z})`, transition: glide ? "transform .6s cubic-bezier(.2,.7,.2,1)" : undefined }}>
         {model.funnels.map((f, i) => (
           <div key={f.id} className={s.lane} style={{ ["--c" as string]: f.color, transform: `translate(${LANE_X}px,${laneY(i)}px)`, width: LANE_W, height: LANE_H }}>
-            <h2>{f.name}</h2>
+            <button type="button" data-ui data-lane-focus={f.id} className={s.laneBtn} onClick={() => onFocus(f.id)}
+              aria-label={fmt(T.open, { name: f.name })} title={fmt(T.open, { name: f.name })}>
+              <h2>{f.name}<ScanSearch className={s.laneIcon} aria-hidden="true" /></h2>
+            </button>
             <p>{(() => { const dr = f.professionalId && model.pros.find((x) => x.id === f.professionalId); return dr ? `${dr.name} · ` : ""; })()}Porta de entrada: {f.steps.find((x) => x.kind === "entry")?.procedure}</p>
           </div>
         ))}
@@ -297,14 +309,12 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
         {onTour && <button type="button" className={btn} onClick={onTour} title="Como funciona o ecossistema" aria-label="Como funciona o ecossistema"><CircleHelp className="h-5 w-5" /></button>}
       </div>
 
-      <div data-ui data-tour="hud" className="absolute bottom-3 left-3 max-w-[min(520px,calc(100%-24px))] rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm shadow-sm">
-        <div className="flex items-center gap-2">
-          <span className={`h-2.5 w-2.5 flex-none rounded-full ${live ? "bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,.22)]" : "bg-slate-300"}`} />
-          <b className="text-slate-900">{live ? "Ao vivo" : "Pausado"}</b>
-          <span className="truncate text-slate-600">{hud}</span>
-        </div>
-        <p className="mt-0.5 hidden text-xs text-slate-500 md:block">Arraste o quadro para mover. Ctrl e roda do mouse, ou pinça, para o zoom. Toque num card para abrir.</p>
-      </div>
+      {/* ao vivo: sempre minimizado numa bolinha; o resumo de hoje aparece ao passar o mouse */}
+      <button type="button" data-ui data-tour="hud" onClick={onLive} aria-pressed={live}
+        title={`${live ? T.live.on : T.live.off}. ${hud}`} aria-label={`${live ? T.live.pause : T.live.play}. ${hud}`}
+        className="absolute bottom-3 left-3 flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm hover:bg-slate-50">
+        <span className={`h-3 w-3 rounded-full ${live ? "bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,.22)] motion-safe:animate-pulse" : "bg-slate-300"}`} />
+      </button>
 
       <div data-ui className="absolute bottom-3 right-3 flex flex-col items-end gap-2">
         <div className="flex items-center gap-1 rounded-2xl border border-slate-200 bg-white p-1 shadow-sm">
@@ -320,9 +330,14 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
   );
 });
 
-export const hudText = (m: Metrics) => {
+export const hudText = (m: Metrics, T: AppDict["ecoFocus"], tag: string) => {
   let ent = 0, acc = 0;
   for (const k in m.F) ent += m.F[k].ent;
   for (const k in m.node) if (/:(up|ds1|ds2)$/.test(k)) acc += m.node[k].a;
-  return `Hoje: ${num(ent)} ${ent === 1 ? "entrada" : "entradas"}, ${num(acc)} ${acc === 1 ? "oferta aceita" : "ofertas aceitas"}, ${brl(m.rev)}`;
+  const n = (v: number) => v.toLocaleString(tag);
+  return fmt(T.live.today, {
+    ent: fmt(T.live.ent[ent === 1 ? 0 : 1], { n: n(ent) }),
+    acc: fmt(T.live.acc[acc === 1 ? 0 : 1], { n: n(acc) }),
+    rev: brl(m.rev),
+  });
 };

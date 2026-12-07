@@ -24,6 +24,12 @@
 
 .lane { position: absolute; left: 0; top: 0; border-radius: 34px; background: color-mix(in srgb, var(--c) 6%, transparent); border: 1.5px solid color-mix(in srgb, var(--c) 26%, transparent); }
 .lane h2 { position: absolute; left: 24px; top: 16px; margin: 0; font: 800 26px/1.2 var(--display); color: var(--c); white-space: nowrap; letter-spacing: -0.02em; }
+.laneBtn { all: unset; position: absolute; left: 24px; top: 16px; cursor: pointer; border-radius: 12px; }
+.lane .laneBtn h2 { position: static; display: inline-flex; align-items: center; gap: 10px; border-radius: 12px; }
+.laneBtn:hover h2 { text-decoration: underline; text-underline-offset: 6px; }
+.laneBtn:focus-visible { outline: 3px solid var(--c); outline-offset: 6px; }
+.laneIcon { width: 24px; height: 24px; opacity: .55; }
+.laneBtn:hover .laneIcon { opacity: 1; }
 .lane p { position: absolute; left: 24px; top: 52px; margin: 0; font-size: 14px; color: var(--mute); white-space: nowrap; }
 
 .nd { position: absolute; left: 0; top: 0; cursor: grab; outline: none; }
