@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarCheck2, CalendarPlus, ChevronLeft, ChevronRight, Clock, Loader2, UserRound } from "lucide-react";
 import type { ContactInfo, FlowStep } from "@/lib/types";
+import { RUNNER, type RunnerDict } from "@/lib/i18n/runner";
+import { fmt } from "@/lib/i18n/config";
+import { useRunnerLang } from "@/components/flow-runner/runner-lang";
 import { addDays, applyBlockHours, blockMode, brToday, computeSlots, DEFAULT_BOOKING_SETTINGS, openDaysLabel } from "@/lib/booking/slots";
 
 // Bloco "Agendamento": o paciente escolhe um horário livre da Agenda da
@@ -15,10 +18,6 @@ export interface BookingDone {
 }
 interface Day { date: string; weekday: number; closed: string | null; slots: string[] }
 
-const WD = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const WD_LONG = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
-const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-const MONTHS_LONG = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const PAGE = 7;
 
 // Visão do mês: busca do dia `from` até o fim do mês; navega de mês em mês.
@@ -37,17 +36,17 @@ function demoDays(from: string, c: FlowStep["config"], span = PAGE): Day[] {
     .map((d) => ({ date: d.date, weekday: d.weekday, closed: d.closed, slots: d.slots.filter((_, i) => blockMode(c) !== "clinic" || i % 3 !== 1).map((s) => s.time) }));
 }
 
-function prettyDate(date: string) {
+function prettyDate(date: string, B: RunnerDict["booking"]) {
   const d = new Date(`${date}T12:00:00Z`);
-  return `${WD_LONG[d.getUTCDay()]}, ${date.slice(8, 10)} de ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+  return fmt(B.pretty, { wd: B.weekdaysLong[d.getUTCDay()], d: date.slice(8, 10), m: B.months[Number(date.slice(5, 7)) - 1] });
 }
 
 // Link "Adicionar ao Google Agenda" (abre o Google; nada é enviado pela Cliva).
-function googleCalendarUrl(b: BookingDone, duration: number, clinic: string) {
+function googleCalendarUrl(b: BookingDone, duration: number, clinic: string, B: RunnerDict["booking"]) {
   const start = new Date(`${b.date}T${b.time}:00-03:00`);
   const end = new Date(start.getTime() + duration * 60000);
   const f = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const q = new URLSearchParams({ action: "TEMPLATE", text: `${b.procedure} — ${clinic}`, dates: `${f(start)}/${f(end)}`, details: `Agendado pelo site. Profissional: ${b.professional}.` });
+  const q = new URLSearchParams({ action: "TEMPLATE", text: `${b.procedure} — ${clinic}`, dates: `${f(start)}/${f(end)}`, details: fmt(B.calendarDetails, { pro: b.professional }) });
   return `https://calendar.google.com/calendar/render?${q.toString()}`;
 }
 
@@ -64,11 +63,13 @@ export function BookingStep({
   onDone: (b: BookingDone) => void;
 }) {
   const c = step.config;
+  const lang = useRunnerLang();
+  const B = RUNNER[lang].booking;
   // Datas escolhidas uma a uma pedem o calendário do mês; o resto, a faixa da semana.
   const monthView = (c.booking_view ?? (blockMode(c) === "dates" ? "month" : "week")) === "month";
   const [from, setFrom] = useState(() => brToday(new Date()));
   const [days, setDays] = useState<Day[] | null>(null);
-  const [meta, setMeta] = useState({ procedure: c.booking_procedure || "Avaliação", duration: Number(c.booking_duration) || 60, maxAhead: applyBlockHours(DEFAULT_BOOKING_SETTINGS, c).max_days_ahead, noPros: false, openDays: blockMode(c) === "dates" ? "" : openDaysLabel(applyBlockHours(DEFAULT_BOOKING_SETTINGS, c).hours) });
+  const [meta, setMeta] = useState({ procedure: c.booking_procedure || B.defaultProcedure, duration: Number(c.booking_duration) || 60, maxAhead: applyBlockHours(DEFAULT_BOOKING_SETTINGS, c).max_days_ahead, noPros: false, openDays: blockMode(c) === "dates" ? "" : openDaysLabel(applyBlockHours(DEFAULT_BOOKING_SETTINGS, c).hours) });
   const autoHops = useRef(0); // pula sozinho semanas sem horário (até 8), só na abertura
   const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
@@ -93,10 +94,10 @@ export function BookingStep({
       setMeta({ procedure: json.procedure, duration: json.duration, maxAhead: json.max_days_ahead, noPros: json.no_professionals, openDays: json.open_days ?? "" });
       setDays(json.days as Day[]);
     } catch {
-      setError("Não foi possível carregar os horários. Tente de novo em instantes.");
+      setError(B.loadError);
       setDays([]);
     }
-  }, [flowId, step.id, preview, c, monthView]);
+  }, [flowId, step.id, preview, c, monthView, B]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- busca inicial dos horários
   useEffect(() => { void load(from); }, [load, from]);
@@ -118,10 +119,10 @@ export function BookingStep({
   const lastDay = addDays(today, meta.maxAhead);
   const day = days?.find((d) => d.date === date) ?? null;
   const groups = useMemo(() => {
-    const g: Record<string, string[]> = { Manhã: [], Tarde: [], Noite: [] };
-    for (const t of day?.slots ?? []) g[Number(t.slice(0, 2)) < 12 ? "Manhã" : Number(t.slice(0, 2)) < 18 ? "Tarde" : "Noite"].push(t);
+    const g: Record<string, string[]> = { [B.morning]: [], [B.afternoon]: [], [B.evening]: [] };
+    for (const t of day?.slots ?? []) g[Number(t.slice(0, 2)) < 12 ? B.morning : Number(t.slice(0, 2)) < 18 ? B.afternoon : B.evening].push(t);
     return Object.entries(g).filter(([, v]) => v.length > 0);
-  }, [day]);
+  }, [day, B]);
 
   const phoneDigits = phone.replace(/\D/g, "");
   const canConfirm = Boolean(date && time && name.trim().length >= 2 && phoneDigits.length >= 10 && !busy);
@@ -135,7 +136,7 @@ export function BookingStep({
     if (!date || !time) return;
     setError(null);
     if (preview) {
-      finish({ id: "preview", token: null, date, time, procedure: meta.procedure, professional: "Profissional da clínica", name, phone: phoneDigits });
+      finish({ id: "preview", token: null, date, time, procedure: meta.procedure, professional: B.defaultPro, name, phone: phoneDigits });
       return;
     }
     setBusy(true);
@@ -148,19 +149,19 @@ export function BookingStep({
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.ok) {
-        finish({ id: json.id, token: json.token ?? null, date, time, procedure: json.procedure ?? meta.procedure, professional: json.professional ?? "Profissional da clínica", name: name.trim(), phone: phoneDigits });
+        finish({ id: json.id, token: json.token ?? null, date, time, procedure: json.procedure ?? meta.procedure, professional: json.professional ?? B.defaultPro, name: name.trim(), phone: phoneDigits });
         return;
       }
       if (json.error === "slot_taken") {
-        setError("Esse horário acabou de ser ocupado. Escolha outro, por favor.");
+        setError(B.taken);
         ref.current = newRef();
         setTime(null);
         await load(from, true);
-      } else if (json.error === "booking_disabled") setError("A clínica não está recebendo agendamentos online no momento. Fale pelo WhatsApp.");
-      else if (res.status === 429) setError("Muitas tentativas. Aguarde um minuto e tente de novo.");
-      else setError("Não foi possível agendar agora. Tente de novo.");
+      } else if (json.error === "booking_disabled") setError(B.disabled);
+      else if (res.status === 429) setError(B.tooMany);
+      else setError(B.failed);
     } catch {
-      setError("Sem conexão. Confira sua internet e tente de novo.");
+      setError(B.offline);
     } finally {
       setBusy(false);
     }
@@ -172,20 +173,20 @@ export function BookingStep({
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
           <CalendarCheck2 className="h-8 w-8 text-emerald-600" />
         </div>
-        <h2 className="text-2xl font-bold tracking-tight text-[color:var(--page-text,#0f172a)]">{c.booking_success_title || "Horário reservado!"}</h2>
-        <p className="mt-2 text-slate-500">{c.booking_success_body || "A clínica vai confirmar com você pelo WhatsApp."}</p>
+        <h2 className="text-2xl font-bold tracking-tight text-[color:var(--page-text,#0f172a)]">{c.booking_success_title || B.doneTitle}</h2>
+        <p className="mt-2 text-slate-500">{c.booking_success_body || B.doneBody}</p>
         <div className="mx-auto mt-5 max-w-sm rounded-2xl border border-slate-200 p-4 text-left text-sm">
-          <p className="font-semibold text-slate-900 first-letter:uppercase">{prettyDate(done.date)} às {done.time}</p>
+          <p className="font-semibold text-slate-900 first-letter:uppercase">{fmt(B.at, { date: prettyDate(done.date, B), time: done.time })}</p>
           <p className="mt-1 text-slate-600">{done.procedure} · {meta.duration} min</p>
           <p className="flex items-center gap-1.5 text-slate-500"><UserRound className="h-3.5 w-3.5" /> {done.professional}</p>
         </div>
-        <a href={googleCalendarUrl(done, meta.duration, clinicName)} target="_blank" rel="noopener noreferrer"
+        <a href={googleCalendarUrl(done, meta.duration, clinicName, B)} target="_blank" rel="noopener noreferrer"
           className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 underline-offset-2 hover:underline">
-          <CalendarPlus className="h-4 w-4" /> Adicionar ao Google Agenda
+          <CalendarPlus className="h-4 w-4" /> {B.calendar}
         </a>
         {!finishOnConfirm && <div className="cta-dock mt-6">
           <button onClick={() => onDone(done)} className="brand-btn flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-semibold shadow-lg">
-            {c.button_label || "Continuar"} <ChevronRight className="h-4 w-4" />
+            {c.button_label || RUNNER[lang].next} <ChevronRight className="h-4 w-4" />
           </button>
         </div>}
       </div>
@@ -194,32 +195,33 @@ export function BookingStep({
 
   return (
     <div>
-      <h2 className="text-2xl font-bold tracking-tight text-[color:var(--page-text,#0f172a)]">{c.title || "Escolha o melhor horário"}</h2>
+      <h2 className="text-2xl font-bold tracking-tight text-[color:var(--page-text,#0f172a)]">{c.title || B.title}</h2>
       {c.subtitle && <p className="mt-1 text-slate-500">{c.subtitle}</p>}
       <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
         <Clock className="h-3.5 w-3.5 shrink-0" /> {meta.procedure} · {meta.duration} min
       </p>
-      {meta.openDays && <p className="mt-2 text-sm text-slate-500">Dias disponíveis: {meta.openDays}.</p>}
+      {/* Os dias abertos vêm escritos em português (servidor): só no funil em português. */}
+      {meta.openDays && lang === "pt" && <p className="mt-2 text-sm text-slate-500">{fmt(B.openDays, { days: meta.openDays })}</p>}
 
       {/* Dias: calendário do mês */}
       {monthView && (
         <div className="mt-5 rounded-2xl border border-slate-200 p-3">
           <div className="mb-2 flex items-center justify-between">
-            <button type="button" aria-label="Mês anterior" disabled={from <= today} onClick={() => { autoHops.current = 99; const p = prevMonth(from); setFrom(p < today ? today : p); }}
+            <button type="button" aria-label={B.prevMonth} disabled={from <= today} onClick={() => { autoHops.current = 99; const p = prevMonth(from); setFrom(p < today ? today : p); }}
               className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
-            <p className="text-sm font-semibold capitalize text-slate-800">{MONTHS_LONG[Number(from.slice(5, 7)) - 1]} {from.slice(0, 4)}</p>
-            <button type="button" aria-label="Próximo mês" disabled={nextMonth(from) > lastDay} onClick={() => { autoHops.current = 99; setFrom(nextMonth(from)); }}
+            <p className="text-sm font-semibold capitalize text-slate-800">{B.monthsLong[Number(from.slice(5, 7)) - 1]} {from.slice(0, 4)}</p>
+            <button type="button" aria-label={B.nextMonth} disabled={nextMonth(from) > lastDay} onClick={() => { autoHops.current = 99; setFrom(nextMonth(from)); }}
               className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
           </div>
           <div className="grid grid-cols-7 gap-1 text-center">
-            {WD.map((w) => <span key={w} className="pb-1 text-[11px] font-medium text-slate-400">{w}</span>)}
+            {B.weekdays.map((w) => <span key={w} className="pb-1 text-[11px] font-medium text-slate-400">{w}</span>)}
             {Array.from({ length: new Date(`${monthStart(from)}T12:00:00Z`).getUTCDay() }, (_, i) => <span key={`b${i}`} />)}
             {Array.from({ length: spanFrom(monthStart(from), true) }, (_, i) => addDays(monthStart(from), i)).map((ds) => {
               const d = days?.find((x) => x.date === ds);
               const off = !d || Boolean(d.closed) || d.slots.length === 0;
               const sel = ds === date;
               return (
-                <button key={ds} type="button" disabled={off} aria-pressed={sel} aria-label={prettyDate(ds)} title={d?.closed ?? undefined}
+                <button key={ds} type="button" disabled={off} aria-pressed={sel} aria-label={prettyDate(ds, B)} title={d?.closed ?? undefined}
                   onClick={() => { setDate(ds); setTime(null); }}
                   className={`mx-auto flex h-10 w-10 items-center justify-center rounded-full text-sm transition-colors ${sel ? "bg-[color:var(--brand)] font-bold text-white" : off ? "text-slate-300" : "bg-[color-mix(in_srgb,var(--brand)_14%,white)] font-semibold text-[color:var(--brand)] hover:bg-[color-mix(in_srgb,var(--brand)_24%,white)]"}`}>
                   {Number(ds.slice(8, 10))}
@@ -227,14 +229,14 @@ export function BookingStep({
               );
             })}
           </div>
-          {days && !days.some((d) => !d.closed && d.slots.length > 0) && <p className="mt-2 text-center text-xs text-slate-500">Sem datas livres neste mês.</p>}
+          {days && !days.some((d) => !d.closed && d.slots.length > 0) && <p className="mt-2 text-center text-xs text-slate-500">{B.noDatesMonth}</p>}
         </div>
       )}
 
       {/* Dias: faixa da semana */}
       {!monthView && <>
       <div className="mt-5 flex items-center gap-2">
-        <button type="button" aria-label="Dias anteriores" disabled={from <= today} onClick={() => { autoHops.current = 99; setFrom(addDays(from, -PAGE) < today ? today : addDays(from, -PAGE)); }}
+        <button type="button" aria-label={B.prevDays} disabled={from <= today} onClick={() => { autoHops.current = 99; setFrom(addDays(from, -PAGE) < today ? today : addDays(from, -PAGE)); }}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500 disabled:opacity-30">
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -247,28 +249,28 @@ export function BookingStep({
               <button key={d.date} type="button" disabled={off} title={d.closed ?? undefined} aria-pressed={sel}
                 onClick={() => { setDate(d.date); setTime(null); }}
                 className={`flex flex-col items-center rounded-xl border py-2 text-xs transition-colors ${sel ? "border-[color:var(--brand)] bg-[color:var(--brand)] text-white" : off ? "border-transparent text-slate-300" : "border-slate-200 text-slate-700 hover:border-slate-300"}`}>
-                <span className="font-medium">{WD[wd]}</span>
+                <span className="font-medium">{B.weekdays[wd]}</span>
                 <span className="text-base font-bold">{d.date.slice(8, 10)}</span>
               </button>
             );
           })}
         </div>
-        <button type="button" aria-label="Próximos dias" disabled={addDays(from, PAGE) > lastDay} onClick={() => { autoHops.current = 99; setFrom(addDays(from, PAGE)); }}
+        <button type="button" aria-label={B.nextDays} disabled={addDays(from, PAGE) > lastDay} onClick={() => { autoHops.current = 99; setFrom(addDays(from, PAGE)); }}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500 disabled:opacity-30">
           <ChevronRight className="h-4 w-4" />
         </button>
       </div>
-      <p className="mt-1 text-center text-[11px] capitalize text-slate-400">{MONTHS[Number(from.slice(5, 7)) - 1]} {from.slice(0, 4)}</p>
+      <p className="mt-1 text-center text-[11px] capitalize text-slate-400">{B.months[Number(from.slice(5, 7)) - 1]} {from.slice(0, 4)}</p>
       </>}
 
       {/* Horários */}
       <div className="mt-4 min-h-[140px]">
         {!days ? (
-          <p className="flex items-center justify-center gap-2 py-10 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Buscando horários livres…</p>
+          <p className="flex items-center justify-center gap-2 py-10 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> {B.searching}</p>
         ) : meta.noPros ? (
-          <p className="py-8 text-center text-sm text-slate-500">A clínica ainda não abriu horários para agendamento online.</p>
+          <p className="py-8 text-center text-sm text-slate-500">{B.notOpen}</p>
         ) : !day ? (
-          <p className="py-8 text-center text-sm text-slate-500">{monthView ? "Escolha uma data destacada no calendário." : "Sem horários livres nestes dias. Veja os próximos dias na seta ao lado."}</p>
+          <p className="py-8 text-center text-sm text-slate-500">{monthView ? B.pickDate : B.noSlots}</p>
         ) : (
           groups.map(([label, times]) => (
             <div key={label} className="mb-3">
@@ -289,9 +291,9 @@ export function BookingStep({
       {/* Contato (só se o funil ainda não pediu) */}
       {date && time && askContact && (
         <div className="mt-2 space-y-2 rounded-2xl border border-slate-200 p-3">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" autoComplete="name"
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={B.namePh} autoComplete="name"
             className="h-11 w-full rounded-xl border border-slate-200 px-3 text-base focus:border-[color:var(--brand)] focus:outline-none" />
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="WhatsApp com DDD" inputMode="tel" autoComplete="tel"
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={B.phonePh} inputMode="tel" autoComplete="tel"
             className="h-11 w-full rounded-xl border border-slate-200 px-3 text-base focus:border-[color:var(--brand)] focus:outline-none" />
         </div>
       )}
@@ -302,9 +304,9 @@ export function BookingStep({
         <button type="button" disabled={!canConfirm} onClick={confirm}
           className="brand-btn flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-semibold shadow-lg disabled:opacity-40">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarCheck2 className="h-4 w-4" />}
-          {date && time ? `Agendar ${WD[new Date(`${date}T12:00:00Z`).getUTCDay()].toLowerCase()} ${date.slice(8, 10)}/${date.slice(5, 7)} às ${time}` : "Escolha um horário"}
+          {date && time ? fmt(B.confirm, { wd: B.weekdays[new Date(`${date}T12:00:00Z`).getUTCDay()].toLowerCase(), d: date.slice(8, 10), m: date.slice(5, 7), time }) : B.pickTime}
         </button>
-        <p className="mt-2 text-center text-[11px] text-slate-400">Seus dados vão só para a clínica. Você pode remarcar pelo WhatsApp.</p>
+        <p className="mt-2 text-center text-[11px] text-slate-400">{B.privacy}</p>
       </div>
     </div>
   );

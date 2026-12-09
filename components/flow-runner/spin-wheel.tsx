@@ -4,14 +4,12 @@ import { useMemo, useRef, useState } from "react";
 import { ArrowRight, Gift, RotateCw, Lock } from "lucide-react";
 import type { FlowStep, WheelSegment, ContactInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useRT } from "@/components/flow-runner/runner-lang";
+import { fmt } from "@/lib/i18n/config";
 
 const ORANGE = "#f59e0b";
 const BLUE = "#1d4ed8";
 
-const DEFAULT_SEGMENTS: WheelSegment[] = [
-  { label: "Prêmio!" }, { label: "Super desconto!" }, { label: "Cupom desconto!" }, { label: "Super desconto!" },
-  { label: "Prêmio!" }, { label: "Cupom desconto!" }, { label: "Brinde grátis!" }, { label: "Super grátis!" },
-];
 
 const SIZE = 300;
 const DISC = 250;
@@ -23,7 +21,10 @@ type Phase = "idle" | "spinning" | "retry" | "win";
 
 export function SpinWheelBlock({ step, onFinish, onCapture }: { step: FlowStep; onFinish: (prize: string) => void; onCapture?: (c: Partial<ContactInfo>) => void }) {
   const c = step.config;
-  const segments = c.wheel_segments && c.wheel_segments.length >= 2 ? c.wheel_segments : DEFAULT_SEGMENTS;
+  const T = useRT();
+  // Fatias padrão na língua do funil (mesmo objeto enquanto a língua não muda).
+  const defaults = useMemo<WheelSegment[]>(() => T.wheel.segments.map((label) => ({ label })), [T]);
+  const segments = c.wheel_segments && c.wheel_segments.length >= 2 ? c.wheel_segments : defaults;
   const spinEnabled = c.spin_enabled ?? true;
 
   // Cofre: borra o prêmio até preencher os dados.
@@ -37,7 +38,7 @@ export function SpinWheelBlock({ step, onFinish, onCapture }: { step: FlowStep; 
     e.preventDefault();
     for (const f of gateFields) {
       if (f.required && !(gateData[f.name] ?? "").trim()) {
-        setGateError("Preencha os campos obrigatórios para revelar seu prêmio.");
+        setGateError(T.wheel.gate);
         return;
       }
     }
@@ -53,10 +54,10 @@ export function SpinWheelBlock({ step, onFinish, onCapture }: { step: FlowStep; 
     onCapture?.(contact);
     setUnlocked(true);
   };
-  const centerLabel = c.button_label ?? "GIRE!";
-  const resultPrefix = c.result_prefix ?? "Você ganhou:";
-  const ctaLabel = c.cta_label ?? "Resgatar no WhatsApp";
-  const retryLabel = c.retry_label ?? "Girar novamente";
+  const centerLabel = c.button_label ?? T.wheel.spin;
+  const resultPrefix = c.result_prefix ?? T.wheel.won;
+  const ctaLabel = c.cta_label ?? T.wheel.cta;
+  const retryLabel = c.retry_label ?? T.wheel.retry;
   const maxAttempts = Math.max(1, c.max_attempts ?? 1);
   const outcomes = c.attempt_outcomes ?? [];
 
@@ -240,11 +241,11 @@ export function SpinWheelBlock({ step, onFinish, onCapture }: { step: FlowStep; 
         </div>
       ) : phase === "retry" && result !== null ? (
         <div className="mt-6 rounded-2xl bg-white/10 p-4">
-          <p className="text-sm text-white/80">Você caiu em <span className="font-bold" style={{ color: accent }}>{segments[result].label}</span>. {remaining > 0 ? `Ainda tem ${remaining} tentativa(s)!` : ""}</p>
+          <p className="text-sm text-white/80">{T.wheel.landed} <span className="font-bold" style={{ color: accent }}>{segments[result].label}</span>. {remaining > 0 ? fmt(T.wheel.left, { n: remaining }) : ""}</p>
           <button onClick={spin} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-base font-semibold text-[#0b1220]" style={{ background: accent }}>
             <RotateCw className="h-4 w-4" /> {retryLabel}
           </button>
-          <button onClick={() => onFinish(segments[result].label)} className="mt-2 w-full text-xs text-white/60 underline">Continuar com esse</button>
+          <button onClick={() => onFinish(segments[result].label)} className="mt-2 w-full text-xs text-white/60 underline">{T.wheel.keep}</button>
         </div>
       ) : (
         <p className="mt-6 text-sm text-white/70">{spinEnabled ? "Toque em GIRE e boa sorte! 🍀" : "Toque em GIRE para continuar."}</p>

@@ -36,6 +36,9 @@ import { UploadButton } from "@/components/bio/upload-button";
 import { DeleteFlowButton } from "@/components/flows/delete-flow-button";
 import { beforeAfterFrames } from "@/components/flow-runner/before-after";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/components/i18n/provider";
+import { LOCALES } from "@/lib/i18n/config";
+import { DEFAULT_CONSENT, LANG_SETTING, runnerLang } from "@/lib/i18n/runner";
 
 // Emojis rápidos para as opções de pergunta.
 const QUICK_EMOJIS = ["😊", "😍", "🔥", "✨", "💚", "👍", "❤️", "📸", "💔", "🔁", "🗓️", "🎁", "💉", "👃", "🌟", "🙌", "💪", "🦷", "👀", "😮‍💨"];
@@ -458,7 +461,7 @@ export function BuilderClient({ flow, leads = [], privateSettings, bookingOption
           {selected ? (
             <div className="mx-auto h-[680px] w-[380px] overflow-hidden rounded-[2rem] border-4 border-slate-800 bg-white shadow-xl">
               <div className="h-full overflow-y-auto" key={previewKey}>
-                <FlowRunner flow={previewFlow} preview theme={theme} />
+                <FlowRunner flow={previewFlow} preview theme={theme} lang={runnerLang(settings.language)} />
               </div>
             </div>
           ) : (
@@ -1755,6 +1758,31 @@ function ComingSoon({ items }: { items: string[] }) {
   );
 }
 
+// Idioma do funil: língua dos botões e avisos que o paciente vê. Ao trocar,
+// o texto de consentimento padrão acompanha (se a clínica não escreveu o seu).
+function FunnelLanguageField({ s, setS }: { s: FunnelSettings; setS: (p: Partial<FunnelSettings>) => void }) {
+  const { locale } = useI18n();
+  const L = LANG_SETTING[locale];
+  const current = runnerLang(s.language);
+  const pick = (next: FunnelSettings["language"]) => {
+    const keepConsent = s.consentText.trim() && s.consentText !== DEFAULT_CONSENT[current];
+    setS({ language: next, ...(keepConsent ? {} : { consentText: DEFAULT_CONSENT[next] }) });
+  };
+  return (
+    <Field label={L.label}>
+      <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={L.label}>
+        {LOCALES.map((l) => (
+          <button key={l} type="button" role="radio" aria-checked={current === l} onClick={() => pick(l)}
+            className={cn("rounded-lg border py-2 text-xs font-medium", current === l ? "border-emerald-400 bg-emerald-50 text-emerald-700" : "border-slate-200 text-slate-600")}>
+            {L.names[l]}
+          </button>
+        ))}
+      </div>
+      <span className="mt-1 block text-[11px] text-slate-400">{L.hint}</span>
+    </Field>
+  );
+}
+
 function SettingsPanel({ s, setS, flowId, handle, hasWebhookSecret = false, hasHeadScripts = false }: { s: FunnelSettings; setS: (p: Partial<FunnelSettings>) => void; slug?: string; flowId: string; handle: string; hasWebhookSecret?: boolean; hasHeadScripts?: boolean }) {
   return (
     <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
@@ -1785,6 +1813,7 @@ function SettingsPanel({ s, setS, flowId, handle, hasWebhookSecret = false, hasH
             </Field>
           </div>
           <Field label="Descrição"><textarea rows={2} className={inputCls} value={s.description} onChange={(e) => setS({ description: e.target.value })} /></Field>
+          <FunnelLanguageField s={s} setS={setS} />
         </Section>
 
         <Section title="WhatsApp & Conversão">

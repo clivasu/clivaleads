@@ -1,4 +1,6 @@
 import { normalizeTheme, type FlowTheme } from "@/lib/theme";
+import type { Locale } from "@/lib/i18n/config";
+import { runnerLang } from "@/lib/i18n/runner";
 
 // Configuração pública do funil: o que a página do paciente pode usar.
 // Derivada de flows.settings no servidor, só com valores validados. Nada de
@@ -64,6 +66,7 @@ export function normalizePublicSettings(raw: Record<string, unknown>): { setting
   out.seoTitle = clip(raw.seoTitle, 120);
   out.seoDescription = clip(raw.seoDescription, 300);
   out.consentText = clip(raw.consentText, 400);
+  out.language = runnerLang(raw.language);
   const theme = normalizeTheme(raw.theme);
   if (Object.keys(theme).length > 0) out.theme = theme; else delete out.theme;
   return { settings: out, errors };
@@ -75,6 +78,7 @@ export interface PublicFunnelConfig {
   seo: { title: string | null; description: string | null; ogImage: string | null; favicon: { url: string } | { emoji: string } | null; noindex: boolean };
   redirectUrl: string | null;
   theme: Partial<FlowTheme>; // aba Design (vazio = cor e logo da clínica)
+  lang: Locale; // língua dos textos fixos da página (padrão: português)
 }
 
 export const EMPTY_PUBLIC_CONFIG: PublicFunnelConfig = {
@@ -83,6 +87,7 @@ export const EMPTY_PUBLIC_CONFIG: PublicFunnelConfig = {
   seo: { title: null, description: null, ogImage: null, favicon: null, noindex: false },
   redirectUrl: null,
   theme: {},
+  lang: "pt",
 };
 
 // Na leitura (página pública): só o que é válido; o resto é ignorado.
@@ -113,5 +118,6 @@ export function toPublicConfig(raw: unknown): PublicFunnelConfig {
     },
     redirectUrl: safeHttpsUrl(s.redirectUrl),
     theme: normalizeTheme(s.theme),
+    lang: runnerLang(s.language),
   };
 }

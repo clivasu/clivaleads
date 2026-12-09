@@ -1,4 +1,5 @@
 import type { FormField, LeadAnswer } from "@/lib/types";
+import { RUNNER, type RunnerDict } from "@/lib/i18n/runner";
 
 // Formulário do funil: validação dos campos e o que vai para o lead.
 // Nome, telefone e e-mail são colunas do lead; qualquer outro campo
@@ -6,16 +7,17 @@ import type { FormField, LeadAnswer } from "@/lib/types";
 
 export const CONTACT_FIELDS = new Set(["name", "phone", "email"]);
 
-// Mensagem de erro do campo, ou null quando está certo.
-export function fieldError(f: FormField, raw: string | undefined): string | null {
+// Mensagem de erro do campo, ou null quando está certo. As mensagens vêm na
+// língua do funil (padrão: português).
+export function fieldError(f: FormField, raw: string | undefined, m: RunnerDict["field"] = RUNNER.pt.field): string | null {
   const v = (raw ?? "").trim();
-  if (!v) return f.required ? "Campo obrigatório" : null;
+  if (!v) return f.required ? m.required : null;
   if (f.type === "tel") {
     const d = v.replace(/\D/g, "");
-    return d.length >= 10 && d.length <= 13 ? null : "Informe o número com DDD";
+    return d.length >= 10 && d.length <= 13 ? null : m.phone;
   }
-  if (f.type === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? null : "E-mail inválido";
-  return f.required && v.length < 2 ? "Preencha este campo" : null;
+  if (f.type === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? null : m.email;
+  return f.required && v.length < 2 ? m.short : null;
 }
 
 export function extraAnswers(fields: FormField[], vals: Record<string, string>): LeadAnswer[] {

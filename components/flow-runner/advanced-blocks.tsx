@@ -1,5 +1,7 @@
 "use client";
 
+import { useRT } from "@/components/flow-runner/runner-lang";
+import { fmt } from "@/lib/i18n/config";
 import { useEffect, useId, useRef, useState } from "react";
 import { motion, useInView } from "framer-motion";
 import { Play, ArrowRight } from "lucide-react";
@@ -85,10 +87,11 @@ function ShareButtons({ links }: { links?: ShareLinks }) {
 }
 
 function AudioPlayer() {
+  const T = useRT();
   const [playing, setPlaying] = useState(false);
   return (
     <div className="mt-4">
-      <p className="mb-2 text-sm text-slate-500">ouvir notícia</p>
+      <p className="mb-2 text-sm text-slate-500">{T.news.listen}</p>
       <div className="flex items-center gap-3 rounded-lg border p-3">
         <button
           onClick={() => setPlaying((p) => !p)}
@@ -133,6 +136,7 @@ function VideoEmbed({ url, title }: { url?: string; title?: string }) {
 }
 
 export function NewsStep({ step, onNext }: { step: FlowStep; onNext: () => void }) {
+  const T = useRT();
   const c = step.config;
   const layout = c.layout ?? "metropoles";
 
@@ -141,7 +145,7 @@ export function NewsStep({ step, onNext }: { step: FlowStep; onNext: () => void 
       onClick={onNext}
       className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-semibold text-white shadow-sm brand-btn font-sans"
     >
-      {c.button_label ?? "Continuar"} <ArrowRight className="h-4 w-4" />
+      {c.button_label ?? T.next} <ArrowRight className="h-4 w-4" />
     </button>
   );
 
@@ -317,7 +321,7 @@ export function NewsStep({ step, onNext }: { step: FlowStep; onNext: () => void 
           onClick={onNext}
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 py-4 text-base font-semibold text-white shadow-sm transition-colors hover:bg-emerald-600"
         >
-          {c.button_label ?? "Continuar"} <ArrowRight className="h-4 w-4" />
+          {c.button_label ?? T.next} <ArrowRight className="h-4 w-4" />
         </button>
       </div>
     );
@@ -364,7 +368,7 @@ export function NewsStep({ step, onNext }: { step: FlowStep; onNext: () => void 
         onClick={onNext}
         className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-semibold text-white shadow-sm brand-btn font-sans"
       >
-        {c.button_label ?? "Continuar"} <ArrowRight className="h-4 w-4" />
+        {c.button_label ?? T.next} <ArrowRight className="h-4 w-4" />
       </button>
     </div>
   );
@@ -436,6 +440,7 @@ function popStyle(on: boolean, x: number, y: number): React.CSSProperties {
 }
 
 function LiveStatus({ p }: { p: number }) {
+  const RT = useRT();
   return (
     <div className="mb-3 flex items-center justify-center gap-2 text-xs font-medium">
       {p < 1 ? (
@@ -444,10 +449,10 @@ function LiveStatus({ p }: { p: number }) {
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
           </span>
-          <span className="text-slate-500">Analisando suas respostas… {Math.round(p * 100)}%</span>
+          <span className="text-slate-500">{fmt(RT.chart.analyzing, { p: Math.round(p * 100) })}</span>
         </>
       ) : (
-        <span className="text-emerald-600">✓ Análise concluída</span>
+        <span className="text-emerald-600">{RT.chart.done}</span>
       )}
     </div>
   );
@@ -506,6 +511,7 @@ export function ChartGrowthStep({ step }: { step: FlowStep }) {
 
 // Diagnóstico: curva em S com marcadores "Você" e "Ideal".
 function GrowthCurve({ step }: { step: FlowStep }) {
+  const RT = useRT();
   const c = step.config;
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const ref = useRef<HTMLDivElement>(null);
@@ -533,7 +539,7 @@ function GrowthCurve({ step }: { step: FlowStep }) {
   const youT = Math.max(0, Math.min(100, c.chart_you_value ?? 33)) / 100;
   const idealT = Math.max(0, Math.min(100, c.chart_ideal_value ?? 66)) / 100;
   const you = at(youT), ideal = at(idealT), head = at(p);
-  const labels = c.chart_axis_labels ?? ["0%", "Precisa começar", "> 75%", "100%"];
+  const labels = c.chart_axis_labels ?? RT.chart.axis;
   const labelPos = [0, youT, idealT, 1];
   const pillX = (x: number, hw: number) => Math.max(L + hw, Math.min(R - hw, x));
   const pillY = (y: number, h: number) => (y - h - 18 < 0 ? y + 16 : y - h - 16);
@@ -584,7 +590,7 @@ function GrowthCurve({ step }: { step: FlowStep }) {
           {done && live && <Pulse x={ideal.x} y={ideal.y} color={accent} />}
           <rect x={pillX(ideal.x, 34) - 34} y={pillY(ideal.y, 28)} width="68" height="28" rx="14" fill={accent} />
           <text x={pillX(ideal.x, 34)} y={pillY(ideal.y, 28) + 19} textAnchor="middle" fontSize="12" fontWeight="800" fill="rgba(35,15,30,.85)" letterSpacing="0.5">
-            {c.chart_ideal_text ?? "IDEAL"}
+            {c.chart_ideal_text ?? RT.chart.ideal}
           </text>
           <circle cx={ideal.x} cy={ideal.y} r="7" fill={accent} stroke="#fff" strokeWidth="3" />
         </g>
@@ -594,7 +600,7 @@ function GrowthCurve({ step }: { step: FlowStep }) {
           {done && live && <Pulse x={you.x} y={you.y} color="#a8a2b8" />}
           <rect x={pillX(you.x, 36) - 36} y={pillY(you.y, 30)} width="72" height="30" rx="15" fill="#fff" stroke="#cdbfca" strokeWidth="1.5" />
           <text x={pillX(you.x, 36)} y={pillY(you.y, 30) + 20} textAnchor="middle" fontSize="12" fontWeight="800" fill="#1f1d2b" letterSpacing="0.5">
-            {c.chart_you_text ?? "VOCÊ"}
+            {c.chart_you_text ?? RT.chart.youCaps}
           </text>
           <circle cx={you.x} cy={you.y} r="8" fill="#fff" stroke="#cbbcc6" strokeWidth="3.5" />
         </g>
@@ -616,6 +622,7 @@ function GrowthCurve({ step }: { step: FlowStep }) {
 
 // Evolução: linha por pontos (Ontem / Hoje / Amanhã) com o "Você" num ponto.
 function GrowthPoints({ step }: { step: FlowStep }) {
+  const RT = useRT();
   const c = step.config;
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const ref = useRef<HTMLDivElement>(null);
@@ -628,7 +635,7 @@ function GrowthPoints({ step }: { step: FlowStep }) {
   const stops = c.chart_colors && c.chart_colors.length >= 2 ? c.chart_colors : POINTS_COLORS;
   const data = c.chart_points && c.chart_points.length >= 2
     ? c.chart_points
-    : [{ label: "Ontem", value: 75 }, { label: "Hoje", value: 60 }, { label: "Amanhã", value: 40 }];
+    : [{ label: RT.chart.days[0], value: 75 }, { label: RT.chart.days[1], value: 60 }, { label: RT.chart.days[2], value: 40 }];
 
   const maxVal = Math.max(...data.map((d) => d.value));
   const yMax = c.chart_y_max && c.chart_y_max > 0 ? c.chart_y_max : Math.max(20, Math.ceil(maxVal / 20) * 20);
@@ -714,7 +721,7 @@ function GrowthPoints({ step }: { step: FlowStep }) {
           {done && live && <Pulse x={yq.x} y={yq.y} color={colorAt(stops, (yq.x - L) / PW)} />}
           <rect x={Math.max(L, Math.min(R - 68, yq.x - 34))} y={yq.y - 60} width="68" height="32" rx="9" fill="#f2c14e" />
           <text x={Math.max(L, Math.min(R - 68, yq.x - 34)) + 34} y={yq.y - 38} textAnchor="middle" fontSize="15" fontWeight="800" fill="#1f1d2b">
-            {c.chart_you_text ?? "Você"}
+            {c.chart_you_text ?? RT.chart.you}
           </text>
         </g>
 
@@ -743,10 +750,11 @@ function GrowthPoints({ step }: { step: FlowStep }) {
 
 // Comparação "Você vs Concorrência" (modelo original), agora com velocidade ajustável.
 function GrowthCompare({ step }: { step: FlowStep }) {
+  const RT = useRT();
   const c = step.config;
   const you = c.you_series ?? [20, 45, 92];
   const comp = c.competitor_series ?? [25, 30, 34];
-  const labels = c.x_labels ?? ["Ontem", "Hoje", "Amanhã"];
+  const labels = c.x_labels ?? RT.chart.days;
   const ref = useRef(null);
   const inView = useInView(ref, { once: true, amount: 0.4 });
   const sp = Math.max(0.5, c.chart_speed ?? 1.2) / 1.2; // multiplicador de duração
@@ -796,7 +804,7 @@ function GrowthCompare({ step }: { step: FlowStep }) {
           <motion.g initial={{ opacity: 0 }} animate={inView ? { opacity: 1 } : {}} transition={{ delay: 1.3 * sp }}>
             <rect x={youEnd.x - 46} y={youEnd.y - 26} width="42" height="18" rx="9" fill="#22c55e" />
             <text x={youEnd.x - 25} y={youEnd.y - 13} textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff">
-              {c.you_label ?? "Você"}
+              {c.you_label ?? RT.chart.you}
             </text>
           </motion.g>
           {labels.map((l, i) => (
@@ -807,10 +815,10 @@ function GrowthCompare({ step }: { step: FlowStep }) {
         </svg>
         <div className="mt-2 flex items-center justify-center gap-4 text-xs">
           <span className="flex items-center gap-1.5 text-slate-600">
-            <span className="h-2.5 w-2.5 rounded-full bg-green-500" /> {c.you_label ?? "Você"}
+            <span className="h-2.5 w-2.5 rounded-full bg-green-500" /> {c.you_label ?? RT.chart.you}
           </span>
           <span className="flex items-center gap-1.5 text-slate-400">
-            <span className="h-2.5 w-2.5 rounded-full bg-slate-300" /> {c.competitor_label ?? "Concorrência"}
+            <span className="h-2.5 w-2.5 rounded-full bg-slate-300" /> {c.competitor_label ?? RT.chart.rivals}
           </span>
         </div>
       </div>

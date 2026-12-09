@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import type { PublicFunnelConfig } from "@/lib/public-funnel-config";
 import { CONVERSION_EVENT, type ConversionKind } from "@/lib/tracking";
+import { RUNNER } from "@/lib/i18n/runner";
+import { fmt } from "@/lib/i18n/config";
 
 // Pixels de anúncio da clínica (Meta, GA4, TikTok) com consentimento (LGPD).
 // - Nada de terceiros carrega antes de "Aceitar". "Recusar" é definitivo
@@ -114,31 +116,33 @@ export function MarketingPixels({ config, orgId }: { config: PublicFunnelConfig;
   };
 
   if (!config.consent.banner || choice === undefined || choice !== null) return null;
+  const T = RUNNER[config.lang ?? "pt"];
+  const [before, after] = T.cookies.notShared.split("{b}");
 
   return (
-    <div role="dialog" aria-live="polite" aria-label="Privacidade e cookies" className="fixed inset-x-0 bottom-0 z-50 p-3 sm:p-4">
+    <div role="dialog" aria-live="polite" aria-label={T.cookies.aria} className="fixed inset-x-0 bottom-0 z-50 p-3 sm:p-4">
       <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600 shadow-xl">
         {hasPixels ? (
           <p>
-            Usamos cookies de medição de anúncios ({[pixels.metaPixel && "Meta", pixels.ga4 && "Google", pixels.tiktokPixel && "TikTok"].filter(Boolean).join(", ")}).
-            Suas respostas e seus dados de contato <b className="text-slate-800">não</b> são enviados a essas empresas.
+            {fmt(T.cookies.ads, { list: [pixels.metaPixel && "Meta", pixels.ga4 && "Google", pixels.tiktokPixel && "TikTok"].filter(Boolean).join(", ") })}{" "}
+            {before}<b className="text-slate-800">{T.cookies.not}</b>{after}
           </p>
         ) : (
-          <p>{config.consent.text || "Este site usa apenas cookies necessários para funcionar."}</p>
+          <p>{config.consent.text || T.cookies.basic}</p>
         )}
         {config.consent.privacyUrl && (
           <a href={config.consent.privacyUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs font-medium underline underline-offset-2">
-            Política de privacidade
+            {T.cookies.policy}
           </a>
         )}
         <div className="mt-3 flex justify-end gap-2">
           {hasPixels ? (
             <>
-              <button onClick={() => decide("denied")} className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Recusar</button>
-              <button onClick={() => decide("granted")} className="brand-btn rounded-lg px-3.5 py-2 text-sm font-semibold">Aceitar</button>
+              <button onClick={() => decide("denied")} className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">{T.cookies.deny}</button>
+              <button onClick={() => decide("granted")} className="brand-btn rounded-lg px-3.5 py-2 text-sm font-semibold">{T.cookies.accept}</button>
             </>
           ) : (
-            <button onClick={() => decide("denied")} className="brand-btn rounded-lg px-3.5 py-2 text-sm font-semibold">Entendi</button>
+            <button onClick={() => decide("denied")} className="brand-btn rounded-lg px-3.5 py-2 text-sm font-semibold">{T.cookies.ok}</button>
           )}
         </div>
       </div>
