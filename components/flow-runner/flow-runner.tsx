@@ -48,18 +48,30 @@ import { CookieSettingsLink } from "@/components/flow-runner/marketing-pixels";
 import { BookingStep } from "@/components/flow-runner/booking-step";
 import { extraAnswers, fieldError, mergeAnswers, safeFileUrl } from "@/lib/funnel-form";
 import { buildVars, definedVars, personalizeStep } from "@/lib/personalize";
+import { fmt, LOCALE_TAG, type Locale } from "@/lib/i18n/config";
+import { RUNNER } from "@/lib/i18n/runner";
+import { RunnerLangProvider, useRT } from "@/components/flow-runner/runner-lang";
 
 export function FlowRunner({
   flow,
   preview = false,
   theme,
   config,
+  lang: langProp,
 }: {
   flow: PublicFlow;
   preview?: boolean;
   theme?: Partial<FlowTheme>;
   config?: PublicFunnelConfig; // configuração pública validada (só nas páginas públicas)
+  lang?: Locale; // prévia do editor (a página pública usa config.lang)
 }) {
+  // Língua dos textos fixos da página (Configurações > Idioma do funil).
+  const lang: Locale = config?.lang ?? langProp ?? "pt";
+  const T = RUNNER[lang];
+  // Página pública: o <html lang> segue a língua do funil (evita o "traduzir
+  // esta página?" do navegador num funil em espanhol).
+  const pageLang = !preview && config ? LOCALE_TAG[lang] : null;
+  useEffect(() => { if (pageLang) document.documentElement.lang = pageLang; }, [pageLang]);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<LeadAnswer[]>([]);
   const [contact, setContact] = useState<ContactInfo>({});
@@ -361,9 +373,9 @@ export function FlowRunner({
             setContact(merged);
             const [y, m, d] = b.date.split("-");
             const ans: LeadAnswer = {
-              question_title: raw.config.title || "Agendamento",
+              question_title: raw.config.title || T.answers.booking,
               answer_value: `${b.date} ${b.time}`,
-              answer_label: `${d}/${m}/${y} às ${b.time} — ${b.procedure}`,
+              answer_label: fmt(T.answers.bookingLabel, { date: `${d}/${m}/${y}`, time: b.time, procedure: b.procedure }),
               score: 0,
             };
             // Agendamento como etapa final: registra o lead já agendado.
@@ -376,7 +388,7 @@ export function FlowRunner({
         const isLast = index >= mainLast;
         return (
           <SpinWheelBlock step={blk} onCapture={(cc) => setContact((prev) => ({ ...prev, ...cc }))} onFinish={(prize) => {
-            const a: LeadAnswer = { question_title: raw.config.title || "Roleta", answer_value: "wheel", answer_label: prize, score: 0, phrase: `Girei a roleta e ganhei: ${prize}` };
+            const a: LeadAnswer = { question_title: raw.config.title || T.answers.wheel, answer_value: "wheel", answer_label: prize, score: 0, phrase: fmt(T.answers.wheelPhrase, { prize }) };
             if (isLast) {
               // Roleta como etapa final: o CTA leva ao destino configurado.
               const all = [...answers, a];
@@ -458,6 +470,7 @@ export function FlowRunner({
     step?.config.top_align === "top";
 
   return (
+    <RunnerLangProvider value={lang}>
     <div
       className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col px-5 py-6"
       style={themeVars(theme, flow.organization.primary_color)}
@@ -513,19 +526,20 @@ export function FlowRunner({
             }}
             className="brand-btn flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-semibold shadow-lg transition-transform active:scale-[0.99]"
           >
-            Continuar <ArrowRight className="h-4 w-4" />
+            {T.next} <ArrowRight className="h-4 w-4" />
           </button>
         </footer>
       )}
 
       <div className="flex items-center justify-center gap-3 pt-6 text-[11px] text-slate-300">
-        <span>Feito com Cliva</span>
+        <span>{T.footer.madeWith}</span>
         {config?.consent.privacyUrl && (
-          <a href={config.consent.privacyUrl} target="_blank" rel="noopener noreferrer" className="text-slate-400 underline-offset-2 hover:underline">Privacidade</a>
+          <a href={config.consent.privacyUrl} target="_blank" rel="noopener noreferrer" className="text-slate-400 underline-offset-2 hover:underline">{T.footer.privacy}</a>
         )}
         {config?.consent.banner && <CookieSettingsLink />}
       </div>
     </div>
+    </RunnerLangProvider>
   );
 }
 
@@ -560,6 +574,7 @@ function PrimaryButton({ children, onClick, disabled }: { children: React.ReactN
 /* ------------------------------ steps ------------------------------ */
 
 function StartStep({ step, onStart }: { step: FlowStep; onStart: () => void }) {
+  const T = useRT();
   const c = step.config;
   return (
     <div className="text-center">
@@ -574,7 +589,7 @@ function StartStep({ step, onStart }: { step: FlowStep; onStart: () => void }) {
         </p>
       )}
       <PrimaryButton onClick={onStart}>
-        {c.button_label ?? "Começar"} <ArrowRight className="h-4 w-4" />
+        {c.button_label ?? T.start} <ArrowRight className="h-4 w-4" />
       </PrimaryButton>
     </div>
   );
@@ -668,6 +683,7 @@ function ExternalLinkBadge() {
 // Resposta escrita: curta (uma linha) ou longa (texto livre). Com "save_as",
 // vira o nome/telefone/e-mail do lead ("Nome" = bloco mágico).
 function OpenAnswerStep({ step, initial, onSubmit }: { step: FlowStep; initial?: string; onSubmit: (text: string) => void }) {
+  const T = useRT();
   const c = step.config;
   const long = c.answer_kind === "long";
   const max = Math.min(2000, Math.max(20, Number(c.answer_max) || (long ? 1000 : 120)));
@@ -675,10 +691,10 @@ function OpenAnswerStep({ step, initial, onSubmit }: { step: FlowStep; initial?:
   const [val, setVal] = useState(initial ?? "");
   const [touched, setTouched] = useState(false);
   const field = { name: c.save_as || "answer", label: "", type: c.save_as === "phone" ? "tel" : c.save_as === "email" ? "email" : "text", required } as FormField;
-  const err = fieldError(field, val) ?? (c.save_as === "name" && val.trim() && val.trim().length < 2 ? "Escreva seu nome" : null);
+  const err = fieldError(field, val, T.field) ?? (c.save_as === "name" && val.trim() && val.trim().length < 2 ? T.open.name : null);
   const submit = () => { setTouched(true); if (!err) onSubmit(val.trim().slice(0, max)); };
   const common = {
-    id: `${step.id}-answer`, value: val, maxLength: max, placeholder: c.placeholder || (long ? "Escreva aqui…" : "Sua resposta"),
+    id: `${step.id}-answer`, value: val, maxLength: max, placeholder: c.placeholder || (long ? T.open.long : T.open.short),
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setVal(e.target.value),
     onBlur: () => { if (val) setTouched(true); },
     "aria-invalid": Boolean(touched && err),
@@ -699,10 +715,10 @@ function OpenAnswerStep({ step, initial, onSubmit }: { step: FlowStep; initial?:
         {long && <span className="shrink-0 text-slate-400">{val.length}/{max}</span>}
       </div>
       <PrimaryButton onClick={submit} disabled={required && !val.trim()}>
-        {c.button_label || "Continuar"} <ArrowRight className="h-4 w-4" />
+        {c.button_label || T.next} <ArrowRight className="h-4 w-4" />
       </PrimaryButton>
       {!required && !val.trim() && (
-        <button type="button" onClick={() => onSubmit("")} className="mt-1 w-full py-2 text-center text-sm text-slate-500 underline-offset-4 hover:underline">Pular</button>
+        <button type="button" onClick={() => onSubmit("")} className="mt-1 w-full py-2 text-center text-sm text-slate-500 underline-offset-4 hover:underline">{T.skip}</button>
       )}
     </div>
   );
@@ -715,6 +731,7 @@ function MultiChoiceStep({
   step: FlowStep;
   onSubmit: (a: LeadAnswer, dest?: string | number) => void;
 }) {
+  const T = useRT();
   const c = step.config;
   const options = c.options ?? [];
   const [selected, setSelected] = useState<string[]>([]);
@@ -739,7 +756,7 @@ function MultiChoiceStep({
 
   return (
     <div>
-      <StepTitle title={c.title} subtitle={c.subtitle ?? "Você pode escolher mais de uma opção."} />
+      <StepTitle title={c.title} subtitle={c.subtitle ?? T.multiHint} />
       <div className="flex flex-col gap-3">
         {options.map((opt) => {
           const on = selected.includes(opt.value);
@@ -767,7 +784,7 @@ function MultiChoiceStep({
         })}
       </div>
       <PrimaryButton onClick={submit} disabled={selected.length < min}>
-        Continuar <ArrowRight className="h-4 w-4" />
+        {T.next} <ArrowRight className="h-4 w-4" />
       </PrimaryButton>
     </div>
   );
@@ -780,6 +797,7 @@ function RatingStep({
   step: FlowStep;
   onSubmit: (a: LeadAnswer, dest?: string | number) => void;
 }) {
+  const T = useRT();
   const c = step.config;
   const mode = c.mode ?? "scale";
   const min = c.min ?? (mode === "stars" ? 1 : 0);
@@ -791,11 +809,11 @@ function RatingStep({
     onSubmit({
       question_title: c.title || "",
       answer_value: String(val),
-      answer_label: `${val}${mode === "stars" ? " estrelas" : `/${max}`}`,
+      answer_label: mode === "stars" ? fmt(T.rating.stars, { n: val }) : `${val}/${max}`,
       score: mode === "scale" ? val * 2 : 0,
       phrase:
         mode === "scale"
-          ? `Avaliei esse ponto em ${val} de ${max}.`
+          ? fmt(T.rating.phrase, { v: val, max })
           : undefined,
     }, (c.rating_rules ?? []).find((r) => r.goto && (r.op === "lte" ? val <= r.value : val >= r.value))?.goto);
   };
@@ -832,13 +850,13 @@ function RatingStep({
             ))}
           </div>
           <div className="mt-2 flex justify-between text-xs text-slate-400">
-            <span>{c.low_label ?? "Nada"}</span>
-            <span>{c.high_label ?? "Muito"}</span>
+            <span>{c.low_label ?? T.rating.low}</span>
+            <span>{c.high_label ?? T.rating.high}</span>
           </div>
         </div>
       )}
       <PrimaryButton onClick={submit} disabled={val === null}>
-        Continuar <ArrowRight className="h-4 w-4" />
+        {T.next} <ArrowRight className="h-4 w-4" />
       </PrimaryButton>
     </div>
   );
@@ -875,10 +893,11 @@ function ImageStep({ step }: { step: FlowStep }) {
 }
 
 function BeforeAfterStep({ step }: { step: FlowStep }) {
+  const T = useRT();
   const c = step.config;
   return (
     <div>
-      <StepTitle title={c.title ?? "Antes e depois"} />
+      <StepTitle title={c.title ?? T.ba.title} />
       <BeforeAfterView c={c} />
       {c.caption && <p className="mt-4 text-center text-xs text-slate-400">{c.caption}</p>}
     </div>
@@ -957,6 +976,7 @@ function CarouselStep({ step }: { step: FlowStep }) {
 }
 
 function HeroStep({ step, render, onNext }: { step: FlowStep; render: (b: FlowStep) => React.ReactNode; onNext: () => void }) {
+  const T = useRT();
   const c = step.config;
   const light = c.text_light ?? true;
   const align = c.text_align ?? "left";
@@ -986,7 +1006,7 @@ function HeroStep({ step, render, onNext }: { step: FlowStep; render: (b: FlowSt
           <div className="mt-4 flex w-full flex-col gap-3">{children.map((ch) => <div key={ch.id}>{render(ch)}</div>)}</div>
         )}
         <button onClick={onNext} className="brand-btn mt-5 flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-semibold shadow-lg transition-transform active:scale-[0.99]">
-          {c.button_label ?? "Quero saber mais"} <ArrowRight className="h-4 w-4" />
+          {c.button_label ?? T.learnMore} <ArrowRight className="h-4 w-4" />
         </button>
       </div>
     </div>
@@ -994,6 +1014,7 @@ function HeroStep({ step, render, onNext }: { step: FlowStep; render: (b: FlowSt
 }
 
 function ContainerStep({ step, render }: { step: FlowStep; render: (b: FlowStep) => React.ReactNode }) {
+  const T = useRT();
   const c = step.config;
   const children = step.children ?? [];
   const layout = c.container_layout ?? "vertical";
@@ -1014,7 +1035,7 @@ function ContainerStep({ step, render }: { step: FlowStep; render: (b: FlowStep)
       {(c.title || c.subtitle) && <StepTitle title={c.title} subtitle={c.subtitle} />}
       {children.length === 0 ? (
         <div className="rounded-xl border-2 border-dashed border-slate-200 py-10 text-center text-sm text-slate-400">
-          Seção vazia — adicione blocos dentro dela.
+          {T.emptySection}
         </div>
       ) : (
         <div className={cls} style={style}>
@@ -1078,6 +1099,7 @@ function ButtonsStep({ step, onPick }: { step: FlowStep; onPick: (b: ButtonItem)
 }
 
 function AudioStep({ step }: { step: FlowStep }) {
+  const T = useRT();
   const c = step.config;
   const ref = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -1138,7 +1160,7 @@ function AudioStep({ step }: { step: FlowStep }) {
           onEnded={() => setPlaying(false)}
         />
       ) : (
-        <p className="mt-2 text-center text-xs text-slate-400">Adicione a URL do áudio no editor.</p>
+        <p className="mt-2 text-center text-xs text-slate-400">{T.audioMissing}</p>
       )}
     </div>
   );
@@ -1207,6 +1229,7 @@ function buildVideoEmbed(url: string, provider: NonNullable<FlowStep["config"]["
 }
 
 function VideoStep({ step }: { step: FlowStep }) {
+  const T = useRT();
   const c = step.config;
   const url = c.url ?? c.video_url ?? "";
   const provider = c.video_provider ?? inferProvider(url);
@@ -1231,7 +1254,7 @@ function VideoStep({ step }: { step: FlowStep }) {
             {c.video_fake_bar && <FakeBar duration={c.video_fake_duration ?? 120} speed={c.video_fake_speed ?? 0.5} />}
           </>
         ) : (
-          <div className="flex h-full items-center justify-center text-xs text-white/50">Adicione a URL do vídeo</div>
+          <div className="flex h-full items-center justify-center text-xs text-white/50">{T.videoMissing}</div>
         )}
       </div>
     </div>
@@ -1346,8 +1369,9 @@ function TimerStep({ step }: { step: FlowStep }) {
 }
 
 function LoadingStep({ step, onDone }: { step: FlowStep; onDone: () => void }) {
+  const T = useRT();
   const c = step.config;
-  const messages = c.messages ?? ["Analisando suas respostas...", "Montando seu perfil...", "Quase lá..."];
+  const messages = c.messages ?? T.loading;
   const duration = c.duration_ms ?? 2800;
   const [msg, setMsg] = useState(0);
   useEffect(() => {
@@ -1377,10 +1401,11 @@ function LoadingStep({ step, onDone }: { step: FlowStep; onDone: () => void }) {
 }
 
 function LevelStep({ step, score }: { step: FlowStep; score: number }) {
+  const T = useRT();
   const c = step.config;
   const value = Math.max(0, Math.min(100, c.value ?? score));
   const tier = tierFromScore(value);
-  const label = c.level_label ?? { cold: "Inicial", warm: "Bom", hot: "Alto" }[tier];
+  const label = c.level_label ?? T.level[tier];
   const color = { cold: "#94a3b8", warm: "#f59e0b", hot: "var(--brand)" }[tier];
   const R = 70;
   const C = Math.PI * R; // semicírculo
@@ -1412,12 +1437,13 @@ function LevelStep({ step, score }: { step: FlowStep; score: number }) {
 }
 
 function FaqStep({ step }: { step: FlowStep }) {
+  const T = useRT();
   const c = step.config;
   const faqs = c.faqs ?? [];
   const [open, setOpen] = useState<number | null>(0);
   return (
     <div>
-      <StepTitle title={c.title ?? "Perguntas frequentes"} />
+      <StepTitle title={c.title ?? T.faq} />
       <div className="flex flex-col gap-2">
         {faqs.map((f, i) => (
           <div key={i} className="overflow-hidden rounded-xl border">
@@ -1437,15 +1463,16 @@ function FaqStep({ step }: { step: FlowStep }) {
 }
 
 function FormStep({ step, onSubmit }: { step: FlowStep; onSubmit: (c: ContactInfo, extras: LeadAnswer[]) => void }) {
+  const T = useRT();
   const c = step.config;
   const fields: FormField[] = c.fields ?? [
-    { name: "name", label: "Nome", type: "text", required: true, placeholder: "Seu nome" },
-    { name: "phone", label: "WhatsApp", type: "tel", required: true, placeholder: "(00) 00000-0000" },
+    { name: "name", label: T.form.name, type: "text", required: true, placeholder: T.form.namePh },
+    { name: "phone", label: T.form.phone, type: "tel", required: true, placeholder: T.form.phonePh },
   ];
   const [vals, setVals] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
-  const valid = fields.every((f) => !fieldError(f, vals[f.name]));
+  const valid = fields.every((f) => !fieldError(f, vals[f.name], T.field));
 
   const submit = () => {
     if (!valid) { setTouched(Object.fromEntries(fields.map((f) => [f.name, true]))); return; }
@@ -1454,7 +1481,7 @@ function FormStep({ step, onSubmit }: { step: FlowStep; onSubmit: (c: ContactInf
 
   return (
     <div>
-      <StepTitle title={c.title ?? "Falta pouco!"} subtitle={c.subtitle ?? "Preencha para receber seu resultado."} />
+      <StepTitle title={c.title ?? T.form.title} subtitle={c.subtitle ?? T.form.subtitle} />
       <div className="flex flex-col gap-3">
         {fields.map((f) => (
           <div key={f.name}>
@@ -1470,15 +1497,15 @@ function FormStep({ step, onSubmit }: { step: FlowStep; onSubmit: (c: ContactInf
               onChange={(e) => setVals((p) => ({ ...p, [f.name]: e.target.value }))}
               className="h-12 w-full rounded-xl border border-slate-200 px-4 text-base focus:border-[color:var(--brand)] focus:outline-none"
             />
-            {touched[f.name] && fieldError(f, vals[f.name]) && (
-              <p className="mt-1 text-xs text-rose-500">{fieldError(f, vals[f.name])}</p>
+            {touched[f.name] && fieldError(f, vals[f.name], T.field) && (
+              <p className="mt-1 text-xs text-rose-500">{fieldError(f, vals[f.name], T.field)}</p>
             )}
           </div>
         ))}
       </div>
       {c.consent && <p className="mt-3 text-xs text-slate-400">{c.consent}</p>}
       <PrimaryButton onClick={submit} disabled={!valid}>
-        Continuar <ArrowRight className="h-4 w-4" />
+        {T.next} <ArrowRight className="h-4 w-4" />
       </PrimaryButton>
     </div>
   );
@@ -1489,6 +1516,7 @@ function FormStep({ step, onSubmit }: { step: FlowStep; onSubmit: (c: ContactInf
 // Material grátis: o PDF prometido e, logo abaixo, o convite (ex.: agendar).
 // Sem título de convite, o botão vira um link discreto.
 function GiftStep({ step, canInvite, onInvite }: { step: FlowStep; canInvite: boolean; onInvite: () => void }) {
+  const T = useRT();
   const c = step.config;
   const file = safeFileUrl(c.file_url);
   const strong = Boolean(c.invite_title);
@@ -1497,7 +1525,7 @@ function GiftStep({ step, canInvite, onInvite }: { step: FlowStep; canInvite: bo
     <div>
       <div className="text-center">
         <span className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-[color:var(--brand)]/10 px-3 py-1 text-sm font-semibold text-[color:var(--brand)]">
-          <CheckCircle2 className="h-4 w-4" /> Material liberado
+          <CheckCircle2 className="h-4 w-4" /> {T.gift.released}
         </span>
         <StepTitle title={c.title} subtitle={c.body} center />
       </div>
@@ -1513,10 +1541,10 @@ function GiftStep({ step, canInvite, onInvite }: { step: FlowStep; canInvite: bo
             <a href={file} target="_blank" rel="noopener noreferrer"
               className={cn("flex w-full items-center justify-center gap-2 rounded-xl px-3 py-3.5 text-center text-base font-semibold transition-transform active:scale-[0.99]",
                 strong && showInvite ? "border-2 border-[color:var(--brand)] bg-white text-[color:var(--brand)]" : "brand-btn shadow-lg")}>
-              <Download className="h-5 w-5 shrink-0" /> {c.file_label || "Baixar agora"}
+              <Download className="h-5 w-5 shrink-0" /> {c.file_label || T.gift.download}
             </a>
           ) : (
-            <p className="text-sm text-slate-500">O material será enviado pela equipe.</p>
+            <p className="text-sm text-slate-500">{T.gift.byTeam}</p>
           )}
         </div>
       </div>
@@ -1542,7 +1570,8 @@ function GiftStep({ step, canInvite, onInvite }: { step: FlowStep; canInvite: bo
 }
 
 function ExitStep({ step }: { step?: FlowStep }) {
-  const c = { ...EXIT_DEFAULTS, ...(step?.config ?? {}) };
+  const T = useRT();
+  const c = { ...EXIT_DEFAULTS, title: T.exit.title, body: T.exit.body, ...(step?.config ?? {}) };
   return (
     <div className="text-center">
       <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-[color:var(--brand)]/10">
@@ -1565,10 +1594,11 @@ function ExitStep({ step }: { step?: FlowStep }) {
 }
 
 function ResultStep({ step, score }: { step: FlowStep; score: number }) {
+  const T = useRT();
   const c = step.config;
   const tiers = (c.tiers ?? []).slice().sort((a, b) => b.min - a.min);
   const match = tiers.find((t) => score >= t.min);
-  const title = match?.title ?? c.title ?? "Seu resultado";
+  const title = match?.title ?? c.title ?? T.result;
   const body = match?.body ?? c.body;
   const badge = match?.badge ?? c.badge;
   return (
@@ -1607,16 +1637,17 @@ function WhatsappStep({
   href: string;
   onClick: () => void;
 }) {
+  const T = useRT();
   const c = step.config;
   return (
     <div className="text-center">
       <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
         <WhatsAppGlyph className="h-8 w-8 text-emerald-500" />
       </div>
-      <StepTitle title={c.title ?? "Tudo certo!"} center />
+      <StepTitle title={c.title ?? T.whatsapp.title} center />
       {c.body && <p className="mb-6 text-slate-500">{c.body}</p>}
       <div className="mb-3 flex items-center justify-center gap-2 text-xs text-slate-400">
-        <ShieldCheck className="h-4 w-4" /> Atendimento humano e sem compromisso
+        <ShieldCheck className="h-4 w-4" /> {T.whatsapp.human}
       </div>
       <div className="mb-6 rounded-xl bg-slate-50 p-4 text-left text-sm text-slate-500">{message}</div>
       <div className="cta-dock">
@@ -1628,7 +1659,7 @@ function WhatsappStep({
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-4 text-base font-semibold text-white shadow-lg transition-transform hover:bg-emerald-600 active:scale-[0.99]"
         >
           <WhatsAppGlyph className="h-5 w-5" />
-          {c.button_label ?? "Falar no WhatsApp"}
+          {c.button_label ?? T.whatsapp.button}
         </a>
       </div>
     </div>

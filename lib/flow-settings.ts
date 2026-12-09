@@ -12,6 +12,7 @@ export interface FunnelSettings {
   notifyEmail: string; notifyWhatsapp: string; notifyOnLead: boolean;
   consentText: string; privacyUrl: string; cookieBanner: boolean;
   customCss: string;
+  language: "pt" | "en" | "es"; // textos fixos da página do funil
 }
 
 export const DEFAULT_SETTINGS: FunnelSettings = {
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: FunnelSettings = {
   notifyEmail: "", notifyWhatsapp: "", notifyOnLead: true,
   consentText: "Ao continuar, você concorda em ser contatado. Seus dados estão protegidos (LGPD).", privacyUrl: "", cookieBanner: false,
   customCss: "",
+  language: "pt",
 };
 
 // Chaves privadas: nunca gravadas em flows.settings.

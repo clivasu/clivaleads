@@ -1,5 +1,7 @@
 "use client";
 
+import { useRT } from "@/components/flow-runner/runner-lang";
+import { fmt } from "@/lib/i18n/config";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronsLeftRight } from "lucide-react";
 import type { StepConfig } from "@/lib/types";
@@ -38,10 +40,11 @@ export function BeforeAfterView({ c }: { c: StepConfig }) {
 
 /* ------------------------------ lado a lado ------------------------------ */
 function StaticPair({ c }: { c: StepConfig }) {
+  const T = useRT();
   const f = beforeAfterFrames(c);
   const items = [
-    { url: c.before_url, style: f.before, label: c.ba_before_label || "Antes" },
-    { url: c.after_url, style: f.after, label: c.ba_after_label || "Depois" },
+    { url: c.before_url, style: f.before, label: c.ba_before_label || T.ba.before },
+    { url: c.after_url, style: f.after, label: c.ba_after_label || T.ba.after },
   ];
   return (
     <div className="grid grid-cols-2 gap-3">
@@ -66,6 +69,7 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
 
 function RevealSlider({ c }: { c: StepConfig }) {
+  const T = useRT();
   const f = beforeAfterFrames(c);
   const fade = c.ba_transition === "fade";
   const rootRef = useRef<HTMLDivElement>(null);
@@ -171,8 +175,8 @@ function RevealSlider({ c }: { c: StepConfig }) {
     if (e.key === "ArrowLeft") { e.preventDefault(); setTouched(true); animateTo(0); }
   };
 
-  const beforeLabel = c.ba_before_label || "Antes";
-  const afterLabel = c.ba_after_label || "Depois";
+  const beforeLabel = c.ba_before_label || T.ba.before;
+  const afterLabel = c.ba_after_label || T.ba.after;
   const mask = "linear-gradient(90deg, #000 calc(var(--p) * 100% - var(--f) * 100%), transparent calc(var(--p) * 100% + var(--f) * 100%))";
 
   return (
@@ -236,7 +240,7 @@ function RevealSlider({ c }: { c: StepConfig }) {
           <div
             role="slider"
             tabIndex={0}
-            aria-label={`Arraste para comparar ${beforeLabel} e ${afterLabel}`}
+            aria-label={fmt(T.ba.aria, { a: beforeLabel, b: afterLabel })}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={showingAfter ? 100 : 0}
@@ -251,7 +255,7 @@ function RevealSlider({ c }: { c: StepConfig }) {
         {/* Dica */}
         {ready && !touched && c.ba_hint !== "" && (
           <span className="pointer-events-none absolute inset-x-0 bottom-3 mx-auto w-fit rounded-full bg-black/50 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm">
-            {c.ba_hint || "Arraste para ver o resultado"}
+            {c.ba_hint || T.ba.hint}
           </span>
         )}
       </div>
