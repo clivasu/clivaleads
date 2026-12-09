@@ -3,6 +3,7 @@ import { LOCALES } from "@/lib/i18n/config";
 import { DEFAULT_CONSENT, LANG_SETTING, RUNNER, runnerLang } from "@/lib/i18n/runner";
 import { normalizePublicSettings, toPublicConfig } from "@/lib/public-funnel-config";
 import { fieldError } from "@/lib/funnel-form";
+import { buildLeadMessage } from "@/lib/whatsapp";
 import type { FormField } from "@/lib/types";
 
 // Mesma régua do dicionário do sistema: chaves, variáveis e listas iguais.
@@ -52,5 +53,11 @@ describe("página do funil: textos fixos", () => {
     // Celular do México com código do país (+52 + 10 dígitos) passa.
     expect(fieldError(tel, "+52 55 1234 5678", RUNNER.es.field)).toBeNull();
     expect(fieldError(tel, "1234")).toBe("Informe o número com DDD");
+  });
+
+  it("a mensagem do WhatsApp abre na língua do funil", () => {
+    expect(buildLeadMessage("Valoración facial", [], null, { name: "Ana" }, RUNNER.es.wa)).toBe("¡Hola! Me llamo Ana, vengo del sitio y me interesa Valoración facial.");
+    expect(buildLeadMessage(null, [], null, {}, RUNNER.es.wa)).toBe("¡Hola! Vengo del sitio y me interesa el procedimiento.");
+    expect(buildLeadMessage(null, [], null, {})).toBe("Olá! Vim pelo site e tenho interesse em o procedimento.");
   });
 });

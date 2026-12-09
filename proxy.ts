@@ -34,8 +34,11 @@ export async function proxy(request: NextRequest) {
 
   // Abrir /en ou /es guarda a língua: o cadastro e o painel seguem nela.
   const siteLang = path === "/en" || path.startsWith("/en/") ? "en" : path === "/es" || path.startsWith("/es/") ? "es" : null;
-  if (siteLang && saved !== siteLang) {
-    response.cookies.set(LANG_COOKIE, siteLang, { maxAge: LANG_COOKIE_MAX_AGE, path: "/", sameSite: "lax" });
+  // Um link com ?lang=es (ex.: o fim do quiz de vendas) também guarda a língua.
+  const askedLang = request.nextUrl.searchParams.get("lang");
+  const keepLang = siteLang ?? (isLocale(askedLang) ? askedLang : null);
+  if (keepLang && saved !== keepLang) {
+    response.cookies.set(LANG_COOKIE, keepLang, { maxAge: LANG_COOKIE_MAX_AGE, path: "/", sameSite: "lax" });
   }
 
   // Persist UTM params for the whole session (public funnel entry).

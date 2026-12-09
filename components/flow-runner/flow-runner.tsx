@@ -403,7 +403,7 @@ export function FlowRunner({
                 const custom = cfg.cta_message?.trim();
                 const msg = custom
                   ? custom.replace(/\{nome\}/gi, contact.name ?? "").replace(/\{premio\}/gi, prize)
-                  : buildLeadMessage(flow.procedure, all, flow.final_message, contact);
+                  : buildLeadMessage(flow.procedure, all, flow.final_message, contact, T.wa);
                 try { window.open(buildWhatsappUrl(whatsappNumber, msg), "_blank", "noopener"); } catch { /* noop */ }
               }
             } else {
@@ -429,8 +429,8 @@ export function FlowRunner({
   };
 
   const message = useMemo(
-    () => buildLeadMessage(flow.procedure, answers, flow.final_message, contact),
-    [answers, contact, flow.procedure, flow.final_message],
+    () => buildLeadMessage(flow.procedure, answers, flow.final_message, contact, T.wa),
+    [answers, contact, flow.procedure, flow.final_message, T],
   );
   const waUrl = buildWhatsappUrl(whatsappNumber, message);
 

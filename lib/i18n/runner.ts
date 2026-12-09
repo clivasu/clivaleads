@@ -42,6 +42,7 @@ const pt = {
     body: "Pelo que você contou, este talvez não seja o momento certo para o procedimento. Quando fizer sentido, é só voltar por aqui que a gente te ajuda.",
   },
   footer: { madeWith: "Feito com Cliva", privacy: "Privacidade" },
+  wa: { greetName: "Olá! Meu nome é {name}, vim pelo site e tenho interesse em {proc}.", greet: "Olá! Vim pelo site e tenho interesse em {proc}.", theProc: "o procedimento" },
   answers: { booking: "Agendamento", bookingLabel: "{date} às {time}, {procedure}", wheel: "Roleta", wheelPhrase: "Girei a roleta e ganhei: {prize}" },
   wheel: {
     gate: "Preencha os campos obrigatórios para revelar seu prêmio.",
@@ -157,6 +158,7 @@ const en: RunnerDict = {
     body: "From what you told us, this may not be the right time for the procedure. When it makes sense, just come back here and we'll help you.",
   },
   footer: { madeWith: "Made with Cliva", privacy: "Privacy" },
+  wa: { greetName: "Hi! My name is {name}, I came from the website and I'm interested in {proc}.", greet: "Hi! I came from the website and I'm interested in {proc}.", theProc: "the procedure" },
   answers: { booking: "Booking", bookingLabel: "{date} at {time}, {procedure}", wheel: "Prize wheel", wheelPhrase: "I spun the wheel and won: {prize}" },
   wheel: {
     gate: "Fill in the required fields to reveal your prize.",
@@ -270,6 +272,7 @@ const es: RunnerDict = {
     body: "Por lo que nos contaste, tal vez este no sea el momento para el procedimiento. Cuando tenga sentido, vuelve aquí y te ayudamos.",
   },
   footer: { madeWith: "Hecho con Cliva", privacy: "Privacidad" },
+  wa: { greetName: "¡Hola! Me llamo {name}, vengo del sitio y me interesa {proc}.", greet: "¡Hola! Vengo del sitio y me interesa {proc}.", theProc: "el procedimiento" },
   answers: { booking: "Cita", bookingLabel: "{date} a las {time}, {procedure}", wheel: "Ruleta", wheelPhrase: "Giré la ruleta y gané: {prize}" },
   wheel: {
     gate: "Completa los campos obligatorios para ver tu premio.",
