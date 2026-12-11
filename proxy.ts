@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { CURRENCY_COOKIE, currencyForCountry, isCurrency } from "@/lib/currency";
 import { LANG_COOKIE, LANG_COOKIE_MAX_AGE, SITE_PATH, isLocale, pickLocale } from "@/lib/i18n/config";
 
 const UTM_KEYS = [
@@ -39,6 +40,14 @@ export async function proxy(request: NextRequest) {
   const keepLang = siteLang ?? (isLocale(askedLang) ? askedLang : null);
   if (keepLang && saved !== keepLang) {
     response.cookies.set(LANG_COOKIE, keepLang, { maxAge: LANG_COOKIE_MAX_AGE, path: "/", sameSite: "lax" });
+  }
+
+  // Moeda dos preços do site, pelo país de acesso. ?moeda=usd ou ?moeda=eur
+  // serve só para conferir como a página fica: a cobrança usa sempre o país.
+  const askedCurrency = request.nextUrl.searchParams.get("moeda");
+  const currency = isCurrency(askedCurrency) ? askedCurrency : currencyForCountry(request.headers.get("x-vercel-ip-country"));
+  if (currency && request.cookies.get(CURRENCY_COOKIE)?.value !== currency) {
+    response.cookies.set(CURRENCY_COOKIE, currency, { maxAge: LANG_COOKIE_MAX_AGE, path: "/", sameSite: "lax" });
   }
 
   // Persist UTM params for the whole session (public funnel entry).

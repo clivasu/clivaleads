@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentOrg } from "@/lib/data/org";
 import { getBillingState } from "@/lib/data/billing";
+import { billingCurrency } from "@/lib/billing/server";
 import { isStripeConfigured } from "@/lib/stripe";
 import { ClivaLogo } from "@/components/brand/logo";
 import { PlanPicker } from "@/components/billing/plan-picker";
@@ -54,7 +55,7 @@ export default async function AssinarPage({
       <div className="mx-auto max-w-6xl">
         <div className="flex justify-center"><ClivaLogo /></div>
         <I18nProvider locale={locale} dict={dict}>
-          <PlanPicker initialPlan={plano} trialAvailable={!state.billing?.trial_used} notice={notice} />
+          <PlanPicker initialPlan={plano} currency={await billingCurrency(state.billing)} trialAvailable={!state.billing?.trial_used} notice={notice} />
         </I18nProvider>
       </div>
     </div>

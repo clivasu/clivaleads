@@ -1,4 +1,4 @@
-import { getPlan, getPlanByLookupKey, type PlanKey } from "@/lib/plans";
+import { planFromPrice, type PlanKey } from "@/lib/plans";
 
 // Decide como uma assinatura da Stripe atualiza org_billing. Função pura:
 // testável sem Stripe nem banco (tests/unit/billing-sync.test.ts).
@@ -12,6 +12,7 @@ export interface SubscriptionSnapshot {
   metadataOrgId?: string | null;
   metadataPlan?: string | null;
   priceLookupKey?: string | null;
+  pricePlan?: string | null;        // etiqueta cliva_plan do preço
   trialEnd?: number | null;        // unix (s)
   currentPeriodEnd?: number | null; // unix (s)
   cancelAtPeriodEnd?: boolean;
@@ -40,7 +41,8 @@ export function decideBillingUpdate(orgId: string, sub: SubscriptionSnapshot, cu
   ) {
     return { action: "skip", reason: "older_subscription" };
   }
-  const plan: PlanKey | null = getPlanByLookupKey(sub.priceLookupKey)?.key ?? getPlan(sub.metadataPlan)?.key ?? null;
+  const price = { lookup_key: sub.priceLookupKey, metadata: sub.pricePlan ? { cliva_plan: sub.pricePlan } : null };
+  const plan: PlanKey | null = planFromPrice(price, sub.metadataPlan)?.key ?? null;
   const ts = (n?: number | null) => (n ? new Date(n * 1000).toISOString() : null);
   return {
     action: "upsert",

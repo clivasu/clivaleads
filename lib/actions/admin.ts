@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isSuperAdmin } from "@/lib/data/org";
 import { getStripe, isStripeConfigured } from "@/lib/stripe";
-import { getPlan, getPlanByLookupKey, type PlanKey } from "@/lib/plans";
+import { getOffer, getPlan, planFromPrice, planLookupKey, type PlanKey } from "@/lib/plans";
+import { isCurrency } from "@/lib/currency";
 
 // Ações do admin geral sobre as contas e os custos da plataforma.
 // Todas conferem se quem chama é o admin geral antes de usar a service role.
@@ -59,9 +60,12 @@ export async function changePlan(orgId: string, plan: PlanKey): Promise<AdminRes
   if (b?.stripe_subscription_id && !b.manual && isStripeConfigured && ["active", "trialing", "past_due"].includes(b.status ?? "")) {
     try {
       const stripe = getStripe();
-      const prices = await stripe.prices.list({ lookup_keys: [p.lookupKey], active: true, limit: 1 });
-      if (!prices.data[0]) return { ok: false, error: "Preço do plano não encontrado na Stripe." };
+      if (!getOffer(plan)) return { ok: false, error: "Esse plano saiu de venda." };
       const sub = await stripe.subscriptions.retrieve(b.stripe_subscription_id);
+      // Mantém a moeda da assinatura: a Stripe não mistura moedas na mesma.
+      const lookupKey = planLookupKey(p, isCurrency(sub.currency) ? sub.currency : "brl");
+      const prices = await stripe.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 });
+      if (!prices.data[0]) return { ok: false, error: "Preço do plano não encontrado na Stripe." };
       const item = sub.items.data[0];
       await stripe.subscriptions.update(sub.id, {
         items: [{ id: item.id, price: prices.data[0].id }],
@@ -125,7 +129,7 @@ export async function returnToStripe(orgId: string): Promise<AdminResult> {
       await db.from("org_billing").update({
         manual: false,
         status: sub.status,
-        plan: getPlanByLookupKey(item?.price?.lookup_key)?.key ?? getPlan(sub.metadata?.plan)?.key ?? b.plan ?? null,
+        plan: planFromPrice(item?.price, sub.metadata?.plan)?.key ?? b.plan ?? null,
         trial_ends_at: ts(sub.trial_end),
         current_period_end: ts(item?.current_period_end),
         cancel_at_period_end: Boolean(sub.cancel_at_period_end || sub.cancel_at),

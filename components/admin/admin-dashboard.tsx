@@ -7,7 +7,7 @@ import {
   Settings2, ShieldCheck, Trash2, TrendingUp, Users, Wallet, X,
 } from "lucide-react";
 import type { AdminDashboard, AccountRow, CostRow } from "@/lib/data/admin-metrics";
-import { PLANS, getPlan, type PlanKey } from "@/lib/plans";
+import { ALL_PLANS, getPlan, type PlanKey } from "@/lib/plans";
 import { addCost, blockAccount, changePlan, deleteCost, endCost, grantAccess, returnToStripe } from "@/lib/actions/admin";
 import { C, CumulativeChart, MovementChart, MrrAreaChart, ResultChart, RevenueCostChart, SignupsChart, Sparkline, money, moneyShort } from "@/components/admin/charts";
 import { cn } from "@/lib/utils";
@@ -173,11 +173,11 @@ function Overview({ d }: { d: AdminDashboard }) {
         </Card>
       </div>
 
-      <Card title="Assinantes por plano" sub="Pagantes, em teste e cortesias em cada plano"
+      <Card title="Assinantes por plano" sub="Pagantes, em teste e cortesias em cada plano. Assinaturas em dólar e euro entram nos totais pelo câmbio de referência."
         right={<Legend items={[["Pagantes", C.main], ["Em teste", C.compare], ["Cortesia", C.third]]} />}>
         <div className="space-y-3">
           {d.planMix.map((p) => {
-            const plan = PLANS.find((x) => x.name === p.plan);
+            const plan = ALL_PLANS.find((x) => x.name === p.plan);
             const total = p.pagantes + p.teste + p.cortesia;
             return (
               <div key={p.plan} className="grid grid-cols-[150px_1fr_auto] items-center gap-3 text-sm">
@@ -462,7 +462,7 @@ function ManageDialog({ account: a, onClose, demo }: { account: AccountRow; onCl
         <div className="mt-5 space-y-3">
           <label className="block text-xs font-medium text-slate-500">Plano
             <select value={plan} onChange={(e) => setPlan(e.target.value as PlanKey)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-emerald-400 focus:outline-none">
-              {PLANS.map((p) => <option key={p.key} value={p.key}>{p.name} · {money(p.priceCents)}/mês · {p.funnels} funi{p.funnels === 1 ? "l" : "s"}</option>)}
+              {ALL_PLANS.filter((p) => !p.retired || p.key === a.plan).map((p) => <option key={p.key} value={p.key}>{p.name} · {money(p.priceCents)}/mês · {p.funnels} funi{p.funnels === 1 ? "l" : "s"}</option>)}
             </select>
           </label>
           <label className="block text-xs font-medium text-slate-500">Anotação (só você vê)

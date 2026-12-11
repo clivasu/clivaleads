@@ -78,7 +78,7 @@ export function StaffAccessCard({ data, baseUrl }: { data: StaffAdmin; baseUrl: 
           <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <Lock className="h-5 w-5 shrink-0 text-slate-400" />
             <p className="flex-1 text-sm text-slate-600">Disponível no plano <b>Elite</b>, com edição em equipe.</p>
-            <Link href="/assinar" className="shrink-0 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-600">Ver planos</Link>
+            <Link href="/settings/plano" className="shrink-0 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-600">Ver planos</Link>
           </div>
         </CardContent>
       </Card>
