@@ -45,6 +45,7 @@ export type StepType =
   | "gift" // material grátis: entrega o PDF, grava o lead e convida para o próximo passo
   | "cta" // chamada para ação
   | "result" // resultado personalizado por score
+  | "clinic_preview" // prévia da clínica na Cliva (quizzes de venda da própria Cliva)
   | "whatsapp"; // envio final para o WhatsApp
 
 export type RatingMode = "stars" | "scale" | "nps";
@@ -307,6 +308,14 @@ export interface StepConfig {
   video_fake_bar?: boolean; // barra de progresso falsa (acelera e desacelera no fim)
   video_fake_speed?: number; // curva 0.2–0.8 (menor = mais rápido no início)
   video_fake_duration?: number; // duração estimada (s) p/ players em iframe
+  video_autoplay?: boolean; // MP4 curto: toca sozinho, sem som e em loop
+  video_aspect?: "16:9" | "1:1" | "4:5" | "9:16"; // proporção (padrão 16:9)
+  video_poster?: string; // imagem enquanto o MP4 carrega
+  // clinic_preview (prévia da clínica na Cliva)
+  preview_view?: "map" | "forecast" | "match"; // Ecossistema | previsão do mês | o que a Cliva resolve
+  preview_currency?: string; // moeda dos números (BRL, USD, EUR, MXN)
+  preview_keys?: { clinic?: string; leads?: string; rate?: string; ticket?: string; pains?: string }; // variáveis das perguntas
+  preview_matches?: PreviewMatch[]; // o que a Cliva faz para cada resposta marcada
   // chart_growth (cartesiano "Você vs Concorrência")
   you_label?: string;
   competitor_label?: string;
@@ -359,6 +368,9 @@ export interface StepConfig {
   wheel_ring?: string; // aro dourado
   wheel_accent?: string; // título / GIRE / prêmio
 }
+
+// Resposta marcada (value) → o que a Cliva faz no lugar.
+export interface PreviewMatch { value: string; pain: string; title: string; body: string }
 
 export interface WheelSegment {
   label: string;

@@ -51,7 +51,7 @@ const ICONS: Record<StepType, React.ElementType> = {
   faq: HelpCircle, loading: Loader, timer: TimerIcon, result: Sparkles,
   cta: MousePointerClick, whatsapp: MessageCircle, spin_wheel: Gift,
   buttons: SquareStack, audio: Volume2, container: LayoutGrid, hero: LayoutTemplate, exit: HeartOff,
-  booking: CalendarCheck2, gift: FileDown, open_answer: PenLine,
+  booking: CalendarCheck2, gift: FileDown, open_answer: PenLine, clinic_preview: Sparkles,
 };
 const ACCEPTS_CHILDREN = (t: StepType) => t === "container" || t === "hero";
 
@@ -663,7 +663,7 @@ function Inspector({ step, onChange }: { step: FlowStep; onChange: (p: Partial<F
       )}
       {"title" in defaultAllowed(t) && <VarChips onPick={(tok) => onChange({ title: `${(c.title ?? "").trimEnd()} ${tok}`.trim() })} />}
 
-      {["start", "question", "multi_choice", "rating", "stats", "level", "chart_growth", "chart_gauge", "form", "news", "spin_wheel", "container", "hero", "booking", "open_answer"].includes(t) && (
+      {["start", "question", "multi_choice", "rating", "stats", "level", "chart_growth", "chart_gauge", "form", "news", "spin_wheel", "container", "hero", "booking", "open_answer", "clinic_preview"].includes(t) && (
         <Field label="Subtítulo">
           <input className={inputCls} value={c.subtitle ?? ""} onChange={(e) => onChange({ subtitle: e.target.value })} />
         </Field>
@@ -1147,6 +1147,19 @@ function Inspector({ step, onChange }: { step: FlowStep; onChange: (p: Partial<F
           {c.video_provider === "mp4" && (
             <div className="-mt-2 mb-3"><UploadButton label="Enviar vídeo (até 40 MB)" accept="video/*" maxSizeMB={40} onUploaded={(url) => onChange({ url })} /></div>
           )}
+          {c.video_provider === "mp4" && (
+            <ToggleRow label="Tocar sozinho em loop" desc="Para vídeos curtos de demonstração: toca sem som e repete. Tocar na tela pausa." on={!!c.video_autoplay} onChange={(v) => onChange({ video_autoplay: v })} />
+          )}
+          <Field label="Formato">
+            <div className="grid grid-cols-4 gap-1.5">
+              {(["16:9", "1:1", "4:5", "9:16"] as const).map((v) => (
+                <button key={v} type="button" onClick={() => onChange({ video_aspect: v })}
+                  className={cn("rounded-lg border py-1.5 text-[11px] font-medium", (c.video_aspect ?? "16:9") === v ? "border-emerald-400 bg-emerald-50 text-emerald-700" : "border-slate-200 text-slate-600")}>
+                  {v}
+                </button>
+              ))}
+            </div>
+          </Field>
           <ToggleRow label="Ocultar controles do player" desc="Esconde os botões que vêm do YouTube/Drive/etc. pra pessoa não sair do funil. Controle total só com MP4." on={!!c.video_hide_controls} onChange={(v) => onChange({ video_hide_controls: v })} />
           <ToggleRow label="Barra de progresso falsa" desc="Uma linha que corre rápido no começo e desacelera perto do fim, dando a sensação de que o vídeo está quase acabando." on={!!c.video_fake_bar} onChange={(v) => onChange({ video_fake_bar: v })} />
           {c.video_fake_bar && (
@@ -1432,7 +1445,7 @@ function VarChips({ onPick }: { onPick: (token: string) => void }) {
 }
 
 function defaultAllowed(t: StepType) {
-  const withTitle = ["start", "text", "image", "video", "carousel", "before_after", "question", "multi_choice", "rating", "stats", "level", "chart_growth", "chart_gauge", "faq", "form", "news", "cta", "whatsapp", "timer", "spin_wheel", "buttons", "audio", "container", "hero", "exit", "booking", "gift", "open_answer"];
+  const withTitle = ["start", "text", "image", "video", "carousel", "before_after", "question", "multi_choice", "rating", "stats", "level", "chart_growth", "chart_gauge", "faq", "form", "news", "cta", "whatsapp", "timer", "spin_wheel", "buttons", "audio", "container", "hero", "exit", "booking", "gift", "open_answer", "clinic_preview"];
   return withTitle.includes(t) ? { title: true } : {};
 }
 
