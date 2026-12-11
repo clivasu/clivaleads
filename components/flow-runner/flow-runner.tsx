@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
@@ -51,6 +52,9 @@ import { buildVars, definedVars, personalizeStep } from "@/lib/personalize";
 import { fmt, LOCALE_TAG, type Locale } from "@/lib/i18n/config";
 import { RUNNER } from "@/lib/i18n/runner";
 import { RunnerLangProvider, useRT } from "@/components/flow-runner/runner-lang";
+
+// Só os quizzes de venda da Cliva usam: fora do pacote dos outros funis.
+const ClinicPreview = dynamic(() => import("@/components/flow-runner/clinic-preview"), { ssr: false, loading: () => <div className="min-h-[420px]" /> });
 
 export function FlowRunner({
   flow,
@@ -339,6 +343,7 @@ export function FlowRunner({
       case "chart_gauge": return <ChartGaugeStep step={blk} />;
       case "audio": return <AudioStep step={blk} />;
       case "result": return <ResultStep step={blk} score={score} />;
+      case "clinic_preview": return <ClinicPreview step={blk} steps={steps} answers={answers} score={score} />;
       case "container": return <ContainerStep step={blk} render={renderBlock} />;
       case "hero": return <HeroStep step={blk} render={renderBlock} onNext={() => advance()} />;
       case "buttons":
@@ -460,6 +465,7 @@ export function FlowRunner({
       "container",
       "result",
       "cta",
+      "clinic_preview",
     ].includes(step.type);
 
   // "Colar no topo": quando o bloco do topo é uma imagem com flush_top,
@@ -1228,6 +1234,35 @@ function buildVideoEmbed(url: string, provider: NonNullable<FlowStep["config"]["
   return url;
 }
 
+const VIDEO_ASPECT: Record<string, string> = { "16:9": "aspect-video", "1:1": "aspect-square", "4:5": "aspect-[4/5]", "9:16": "aspect-[9/16]" };
+
+// Vídeo curto que toca sozinho, sem som e em loop (demonstração). Quando o
+// aparelho não deixa (economia de bateria) ou a pessoa pediu menos movimento,
+// fica a imagem com o botão de tocar.
+function VideoLoop({ url, poster, label }: { url: string; poster?: string; label?: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = true; // o React não escreve o atributo; sem isso o iPhone não toca
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { v.pause(); return; }
+    v.play().catch(() => setPaused(true));
+  }, [url]);
+  const toggle = () => { const v = ref.current; if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); };
+  return (
+    <button type="button" onClick={toggle} className="block h-full w-full" aria-label={label}>
+      <video ref={ref} src={url} poster={poster} className="h-full w-full object-cover" muted loop playsInline preload="auto"
+        onPlay={() => setPaused(false)} onPause={() => setPaused(true)} />
+      {paused && (
+        <span className="absolute inset-0 flex items-center justify-center bg-black/20">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-[color:var(--brand)] shadow-lg"><Play className="h-7 w-7 translate-x-0.5 fill-current" /></span>
+        </span>
+      )}
+    </button>
+  );
+}
+
 function VideoStep({ step }: { step: FlowStep }) {
   const T = useRT();
   const c = step.config;
@@ -1236,12 +1271,15 @@ function VideoStep({ step }: { step: FlowStep }) {
   const hide = c.video_hide_controls;
   const src = buildVideoEmbed(url, provider, hide);
   const isMp4 = provider === "mp4";
+  const aspect = VIDEO_ASPECT[c.video_aspect ?? "16:9"] ?? VIDEO_ASPECT["16:9"];
 
   return (
     <div>
       <StepTitle title={c.title} />
-      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
-        {url && isMp4 ? (
+      <div className={cn("relative w-full overflow-hidden rounded-xl", aspect, isMp4 && c.video_autoplay ? "bg-slate-100" : "bg-black")}>
+        {url && isMp4 && c.video_autoplay ? (
+          <VideoLoop url={url} poster={c.video_poster} label={c.alt || c.title} />
+        ) : url && isMp4 ? (
           <VideoMp4 url={url} hide={hide} fake={c.video_fake_bar} speed={c.video_fake_speed} />
         ) : url ? (
           <>

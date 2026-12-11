@@ -105,6 +105,8 @@ export function blockLabel(step: { type: StepType; config: StepConfig }): string
     if (step.config.save_as === "name") return "✨ Nome (bloco mágico)";
     return step.config.answer_kind === "long" ? "Resposta longa" : "Resposta curta";
   }
+  // Fora da paleta: só os quizzes de venda da Cliva usam.
+  if (step.type === "clinic_preview") return "Prévia da clínica";
   return BLOCK_CATALOG.find((b) => b.type === step.type && !b.id)?.label ?? step.type;
 }
 
