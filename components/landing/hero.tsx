@@ -43,7 +43,7 @@ export function Hero() {
   return (
     <section className="relative overflow-hidden pb-10 pt-12 md:pb-16 md:pt-20">
       {/* faixa de luz diagonal, como reflexo em vidro */}
-      <div className="pointer-events-none absolute -top-40 left-1/2 h-[60rem] w-[28rem] -translate-x-1/2 rotate-[28deg] bg-gradient-to-b from-white/0 via-white/70 to-white/0 blur-2xl" />
+      <div className="pointer-events-none absolute -top-40 left-1/2 h-[60rem] w-[28rem] -translate-x-1/2 rotate-[28deg] bg-gradient-to-b from-white/0 via-white/70 to-white/0 blur-2xl [[data-xmas]_&]:hidden" />
 
       <div className="relative mx-auto grid max-w-[1240px] items-center gap-12 px-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)] lg:gap-6">
         <div className="min-w-0">
@@ -115,10 +115,10 @@ export function Hero() {
             </AnimatePresence>
           </div>
 
-          {/* meta do mês */}
+          {/* meta do mês (no Natal troca de lado para o gorrinho da logo aparecer) */}
           <motion.div
             initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.9, duration: 0.7, ease: EASE }}
-            className="lx-glass lx-rim absolute left-0 top-[6%] z-20 hidden items-center gap-3 rounded-2xl p-3 pr-4 sm:flex"
+            className="lx-glass lx-rim absolute left-0 top-[6%] z-20 hidden [[data-xmas]_&]:left-auto [[data-xmas]_&]:right-[1%] [[data-xmas]_&]:top-[1%] items-center gap-3 rounded-2xl p-3 pr-4 sm:flex"
           >
             <MetalRing value={0.82} size={48} stroke={5}><span className="font-spec text-[11px] font-medium text-ink">82%</span></MetalRing>
             <div>
@@ -147,7 +147,7 @@ export function Hero() {
           {/* quem mais vendeu */}
           <motion.div
             initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2, duration: 0.7, ease: EASE }}
-            className="lx-glass lx-rim absolute right-[1%] top-[3%] z-20 hidden items-center gap-2.5 rounded-full py-2 pl-2 pr-4 lg:flex"
+            className="lx-glass lx-rim absolute right-[1%] top-[3%] z-20 hidden [[data-xmas]_&]:-left-8 [[data-xmas]_&]:right-auto [[data-xmas]_&]:top-[30%] items-center gap-2.5 rounded-full py-2 pl-2 pr-4 lg:flex"
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-amber-100 to-amber-200 text-amber-700"><Crown className="h-3.5 w-3.5" /></span>
             <span className="text-xs text-ink"><Rich text={fmt(x.topSeller, { name: "Carla" })} /></span>

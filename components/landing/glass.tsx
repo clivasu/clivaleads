@@ -3,6 +3,7 @@
 import { useId, useRef } from "react";
 import { motion, useMotionValue, useSpring, useTransform, useReducedMotion } from "framer-motion";
 import { Reveal } from "@/components/landing/motion";
+import { SantaHat } from "@/components/brand/santa-hat";
 import { cn } from "@/lib/utils";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -161,6 +162,8 @@ export function GlassMark({ size = 420, interactive = true, className }: { size?
           </g>
           <path d={C_PATH} fill="none" stroke="#fff" strokeOpacity=".9" strokeWidth="3" />
         </svg>
+        {/* a folga de 3% é a margem do vidro em relação ao quadro */}
+        <div className="pointer-events-none absolute inset-[3%]"><SantaHat className="cl-hat-lg" /></div>
         {/* brilho que acompanha o mouse */}
         {interactive && (
           <motion.div
