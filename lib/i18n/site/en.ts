@@ -202,7 +202,6 @@ export const siteEn: SiteDict = {
   },
   pricing: {
     mostChosen: "Most popular",
-    currency: "R$",
     perMonth: "/mo",
     trial: "7-day free trial",
     cta: "Start free trial",

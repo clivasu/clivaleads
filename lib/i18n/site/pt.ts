@@ -203,7 +203,6 @@ export const sitePt = {
   },
   pricing: {
     mostChosen: "Mais escolhido",
-    currency: "R$",
     perMonth: "/mês",
     trial: "7 dias grátis para testar",
     cta: "Começar teste grátis",

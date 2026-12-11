@@ -82,6 +82,7 @@ function snapshot(sub: Stripe.Subscription): SubscriptionSnapshot {
     metadataOrgId: sub.metadata?.org_id ?? null,
     metadataPlan: sub.metadata?.plan ?? null,
     priceLookupKey: item?.price?.lookup_key ?? null,
+    pricePlan: item?.price?.metadata?.cliva_plan ?? null,
     trialEnd: sub.trial_end,
     currentPeriodEnd: item?.current_period_end ?? null,
     cancelAtPeriodEnd: sub.cancel_at_period_end,

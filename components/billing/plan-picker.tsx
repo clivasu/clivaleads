@@ -3,7 +3,9 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, X, ArrowRight, Loader2, ShieldCheck, Ticket } from "lucide-react";
-import { PLANS, TRIAL_DAYS, getPlan, type Plan, type PlanKey } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS, getOffer, planPrice, type PlanKey } from "@/lib/plans";
+import { currencySymbol, formatAmount, formatMoney, type Currency } from "@/lib/currency";
+import { planLimits } from "@/components/billing/plan-limits";
 import { useI18n } from "@/components/i18n/provider";
 import { fmt } from "@/lib/i18n/config";
 import { startCheckout } from "@/lib/actions/billing";
@@ -11,23 +13,17 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 export function PlanPicker({
-  initialPlan, trialAvailable, notice,
+  initialPlan, currency, trialAvailable, notice,
 }: {
   initialPlan?: string;
+  currency: Currency;
   trialAvailable: boolean;
   notice?: string | null;
 }) {
-  const { t, tag } = useI18n();
+  const { t, locale } = useI18n();
   const b = t.billing;
-  const price = (cents: number) => (cents / 100).toLocaleString(tag, { minimumFractionDigits: cents % 100 ? 2 : 0 });
-  const limits = (p: Plan): [string, boolean][] => [
-    [p.funnels === 1 ? b.oneFunnel : fmt(b.upToFunnels, { n: p.funnels }), true],
-    [fmt(b.leads, { n: p.leadsPerMonth >= 1000 ? fmt(b.thousand, { n: p.leadsPerMonth / 1000 }) : p.leadsPerMonth }), true],
-    [b.webhook, p.webhook],
-    [b.team, p.team],
-  ];
   const router = useRouter();
-  const [selected, setSelected] = useState<PlanKey>(getPlan(initialPlan)?.key ?? "pro");
+  const [selected, setSelected] = useState<PlanKey>(getOffer(initialPlan)?.key ?? "pro");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +41,7 @@ export function PlanPicker({
     router.push("/login");
   }
 
-  const plan = getPlan(selected)!;
+  const plan = getOffer(selected)!;
   const planName = b.names[plan.key];
 
   return (
@@ -60,7 +56,7 @@ export function PlanPicker({
         {notice && <p className="mx-auto mt-4 max-w-xl rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-800">{notice}</p>}
       </div>
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-8 mx-auto grid max-w-5xl gap-4 lg:grid-cols-3">
         {PLANS.map((p) => {
           const on = p.key === selected;
           return (
@@ -84,12 +80,12 @@ export function PlanPicker({
               </div>
               <p className="mt-1 text-xs text-slate-500">{b.descs[p.key]}</p>
               <p className="mt-4 flex items-end gap-1">
-                <span className="pb-1 text-sm font-semibold text-slate-400">{b.currency}</span>
-                <span className="font-display text-4xl font-semibold tracking-tight text-slate-900">{price(p.priceCents)}</span>
+                <span className="pb-1 text-sm font-semibold text-slate-400">{currencySymbol(currency, locale)}</span>
+                <span className="font-display text-4xl font-semibold tracking-tight text-slate-900">{formatAmount(planPrice(p, currency), locale)}</span>
                 <span className="pb-1 text-xs text-slate-500">{b.perMonth}</span>
               </p>
               <ul className="mt-4 space-y-2 text-sm">
-                {limits(p).map(([l, ok]) => (
+                {planLimits(p, b).map(([l, ok]) => (
                   <li key={l} className={cn("flex items-center gap-2", !ok && "text-slate-400")}>
                     {ok ? <Check className="h-4 w-4 text-emerald-600" /> : <X className="h-4 w-4" />} {l}
                   </li>
@@ -113,7 +109,7 @@ export function PlanPicker({
         {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
         <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-500">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> {b.secure}
-          {trialAvailable && fmt(b.afterTrial, { price: price(plan.priceCents) })}
+          {trialAvailable && fmt(b.afterTrial, { price: formatMoney(planPrice(plan, currency), currency, locale) })}
         </p>
         <p className="mt-1.5 flex items-center justify-center gap-1.5 text-xs text-slate-500">
           <Ticket className="h-3.5 w-3.5 text-emerald-600" /> {b.coupon}

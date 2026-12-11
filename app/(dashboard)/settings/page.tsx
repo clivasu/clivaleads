@@ -8,6 +8,7 @@ import { BillingCard } from "@/components/billing/billing-card";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { getBillingState, getUsage } from "@/lib/data/billing";
+import { getSubscription } from "@/lib/billing/server";
 import { InstallAppCard } from "@/components/settings/install-app-card";
 import { getBookingSettings } from "@/lib/data/booking";
 import { BookingSettingsForm, type ProcedureRow } from "@/components/settings/booking-settings-form";
@@ -28,7 +29,10 @@ export default async function SettingsPage() {
   const billing = await getBillingState(org.id);
   const user = isSupabaseConfigured ? await getAuthUser() : null;
   const usage = billing.enabled ? await getUsage(org.id) : null;
-  const [booking, staff] = await Promise.all([getBookingSettings(org.id), getStaffAdmin(org.id)]);
+  const [booking, staff, subscription] = await Promise.all([
+    getBookingSettings(org.id), getStaffAdmin(org.id),
+    billing.billing?.manual ? null : getSubscription(billing.billing?.stripe_subscription_id),
+  ]);
   let procedures: ProcedureRow[] = [];
   if (isSupabaseConfigured) {
     const { data } = await (await createClient()).from("schedule_procedures").select("name, duration_min, price_cents").eq("organization_id", org.id).order("name");
@@ -59,6 +63,7 @@ export default async function SettingsPage() {
               cancelAtPeriodEnd={Boolean(billing.billing?.cancel_at_period_end)}
               hasCustomer={Boolean(billing.billing?.stripe_customer_id)}
               usage={usage}
+              price={subscription ? { cents: subscription.priceCents, currency: subscription.currency } : null}
             />
           )}
           {user && (

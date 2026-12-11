@@ -8,9 +8,11 @@ import { ClivaLogo } from "@/components/brand/logo";
 import { Reveal } from "@/components/landing/motion";
 import { GlassMark, Title } from "@/components/landing/glass";
 import { cn } from "@/lib/utils";
-import { PLANS } from "@/lib/plans";
+import { PLANS, planPrice } from "@/lib/plans";
+import { currencyForLocale, currencySymbol, formatAmount } from "@/lib/currency";
+import { useVisitorCurrency } from "@/components/landing/use-currency";
 import { useSite } from "@/components/landing/site-i18n";
-import { LOCALE_TAG, fmt } from "@/lib/i18n/config";
+import { fmt } from "@/lib/i18n/config";
 
 /* ============================ ANTES E DEPOIS ============================ */
 export function Comparison() {
@@ -48,14 +50,13 @@ const COMMON_ICONS = [CalendarDays, Network, Sparkles, Link2, Code2, Download];
 export function Pricing() {
   const { lang, s } = useSite();
   const pr = s.pricing;
-  // "49,90" em português, "49.90" em inglês e espanhol.
-  const price = (cents: number) => (cents / 100).toLocaleString(LOCALE_TAG[lang], { minimumFractionDigits: cents % 100 ? 2 : 0 });
+  const currency = useVisitorCurrency(currencyForLocale(lang));
   const leadsLabel = (n: number) => (n >= 1000 ? fmt(pr.thousand, { n: n / 1000 }) : String(n));
   const PLANOS = PLANS.map((p) => ({
     ...p,
     name: pr.names[p.key],
     desc: pr.plans[p.key],
-    price: price(p.priceCents),
+    price: formatAmount(planPrice(p, currency), lang),
     limits: [
       [p.funnels === 1 ? pr.oneFunnel : fmt(pr.upToFunnels, { n: p.funnels }), true],
       [fmt(pr.leads, { n: leadsLabel(p.leadsPerMonth) }), true],
@@ -66,7 +67,7 @@ export function Pricing() {
   const COMUM = COMMON_ICONS.map((icon, i) => ({ icon, l: pr.common[i] }));
   return (
     <div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-stretch">
+      <div className="mx-auto grid max-w-5xl gap-4 lg:grid-cols-3 lg:items-stretch">
         {PLANOS.map((p, i) => (
           <Reveal key={p.name} delay={i * 0.07} className="h-full">
             <div className={cn("lx-rim relative flex h-full flex-col rounded-[2rem] p-6", p.highlight ? "lx-glass-mint" : "lx-glass")}>
@@ -76,7 +77,7 @@ export function Pricing() {
               </div>
               <p className="mt-2 text-sm text-ink-soft">{p.desc}</p>
               <p className="mt-7 flex items-end gap-1">
-                <span className="pb-2 text-base text-ink-mute">{pr.currency}</span>
+                <span className="pb-2 text-base text-ink-mute">{currencySymbol(currency, lang)}</span>
                 <span className="text-[3.2rem] font-light leading-none tracking-[-0.06em] text-ink">{p.price}</span>
                 <span className="pb-2 text-sm text-ink-mute">{pr.perMonth}</span>
               </p>

@@ -3,10 +3,11 @@ import type Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getStripe, isStripeConfigured } from "@/lib/stripe";
-import { PLANS, getPlan, getPlanByLookupKey, type PlanKey } from "@/lib/plans";
+import { ALL_PLANS, PLANS, getPlan, planFromPrice, type PlanKey } from "@/lib/plans";
+import { toBrlCents } from "@/lib/currency";
 
 // Métricas do admin geral: MRR, assinantes, receita, custos e contas.
-// Tudo em centavos (BRL). Meses no fuso de Brasília (UTC-3, sem horário de verão).
+// Tudo em centavos (BRL; dólar e euro entram pelo câmbio de referência). Meses no fuso de Brasília (UTC-3, sem horário de verão).
 
 const BR_OFFSET_MS = 3 * 60 * 60 * 1000;
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -119,7 +120,7 @@ function monthlyAmount(sub: Stripe.Subscription): number {
     const perMonth = !r ? unit : r.interval === "year" ? unit / (12 * r.interval_count) : r.interval === "week" ? (unit * 52) / (12 * r.interval_count) : unit / r.interval_count;
     total += perMonth * (it.quantity ?? 1);
   }
-  return Math.round(total);
+  return toBrlCents(Math.round(total), sub.currency);
 }
 
 async function loadStripe(since: number) {
@@ -134,7 +135,7 @@ async function loadStripe(since: number) {
     const neverPaid = s.status === "incomplete" || s.status === "incomplete_expired" || (end !== null && trialEnd !== null && end <= trialEnd + 60_000);
     subs.push({
       orgId: s.metadata?.org_id ?? null,
-      plan: getPlanByLookupKey(s.items.data[0]?.price?.lookup_key)?.key ?? getPlan(s.metadata?.plan)?.key ?? null,
+      plan: planFromPrice(s.items.data[0]?.price, s.metadata?.plan)?.key ?? null,
       status: s.status,
       monthly: monthlyAmount(s),
       paidStart: neverPaid ? null : paidStart,
@@ -147,7 +148,7 @@ async function loadStripe(since: number) {
   const invoices: { at: number; amount: number }[] = [];
   for await (const inv of stripe.invoices.list({ status: "paid", created: { gte: Math.floor(since / 1000) }, limit: 100 })) {
     if (!inv.amount_paid) continue;
-    invoices.push({ at: (inv.status_transitions?.paid_at ?? inv.created) * 1000, amount: inv.amount_paid });
+    invoices.push({ at: (inv.status_transitions?.paid_at ?? inv.created) * 1000, amount: toBrlCents(inv.amount_paid, inv.currency) });
     if (invoices.length >= 5000) break;
   }
 
@@ -155,7 +156,7 @@ async function loadStripe(since: number) {
   const fees: { at: number; amount: number }[] = [];
   try {
     for await (const bt of stripe.balanceTransactions.list({ created: { gte: Math.floor(since / 1000) }, limit: 100 })) {
-      if (bt.fee) fees.push({ at: bt.created * 1000, amount: bt.fee });
+      if (bt.fee) fees.push({ at: bt.created * 1000, amount: toBrlCents(bt.fee, bt.currency) });
       if (fees.length >= 5000) break;
     }
   } catch { /* sem permissão: segue sem taxas */ }
@@ -307,7 +308,8 @@ export async function getAdminDashboard(): Promise<AdminDashboard> {
   const signupsPrev30 = orgTimes.filter((t) => t >= d30 - 30 * 86400000 && t < d30).length;
 
   /* mix por plano e por status */
-  const planMix = PLANS.map((p) => ({
+  // Plano fora de venda só aparece se ainda houver alguém nele.
+  const planMix = ALL_PLANS.filter((p) => !p.retired || accountsList.some((a) => a.plan === p.key)).map((p) => ({
     plan: p.name,
     pagantes: accountsList.filter((a) => a.plan === p.key && (a.status === "active" || a.status === "past_due")).length,
     teste: accountsList.filter((a) => a.plan === p.key && a.status === "trialing").length,
