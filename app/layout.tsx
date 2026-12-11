@@ -3,6 +3,7 @@ import { Inter, Poppins, Libre_Franklin, Roboto, PT_Serif, Playfair_Display, Dan
 import "./globals.css";
 import { siteUrl } from "@/lib/site-url";
 import { HTML_LANG_SCRIPT } from "@/lib/i18n/config";
+import { XMAS_SCRIPT } from "@/lib/xmas";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -34,6 +35,8 @@ export default function RootLayout({
       <head>
         {/* Acerta o lang da página (pt, en ou es) sem deixar o site dinâmico. */}
         <script dangerouslySetInnerHTML={{ __html: HTML_LANG_SCRIPT }} />
+        {/* Clima de Natal: liga sozinho de 1/dez a 6/jan. */}
+        <script dangerouslySetInnerHTML={{ __html: XMAS_SCRIPT }} />
       </head>
       <body className={`${fontVars} font-sans`}>{children}</body>
     </html>

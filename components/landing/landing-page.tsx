@@ -8,6 +8,7 @@ import { Ecosystem } from "@/components/landing/ecosystem";
 import { FunnelSteps, LivePhone } from "@/components/landing/funnels";
 import { Audience, Models } from "@/components/landing/sections";
 import { Comparison, Pricing, Faq, FinalCta, Footer, StickyCta } from "@/components/landing/closing";
+import { Snow } from "@/components/brand/snow";
 import { SiteI18n } from "@/components/landing/site-i18n";
 import type { Locale } from "@/lib/i18n/config";
 import { siteDicts } from "@/lib/i18n/site";
@@ -27,6 +28,7 @@ export function LandingPage({ lang }: { lang: Locale }) {
     <SiteI18n lang={lang} dict={s}>
     <div className={`${tight.variable} ${accent.variable} ${spec.variable} lx-page lx-grain min-h-screen overflow-x-clip font-tight text-ink antialiased selection:bg-mint-200/70`}>
       <SmoothScroll />
+      <Snow className="z-40" fadeOnScroll />
       <LandingNav />
 
       <main>

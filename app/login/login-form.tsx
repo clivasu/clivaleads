@@ -8,6 +8,7 @@ import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/env";
 import { ClivaMark } from "@/components/brand/logo";
+import { Snow } from "@/components/brand/snow";
 import { HandleInput, type HandleStatus } from "@/components/settings/handle-input";
 import { claimHandle } from "@/lib/actions/handle";
 import { slugifyHandle } from "@/lib/handles";
@@ -173,7 +174,8 @@ export function LoginForm() {
 
   return (
     <div className="cl-auth-page">
-      <div className="w-full max-w-[820px]">
+      <Snow />
+      <div className="relative w-full max-w-[820px]">
         <div
           className="cl-auth-card mx-auto"
           style={{ opacity: mode ? 1 : 0, transition: "opacity .3s" }}

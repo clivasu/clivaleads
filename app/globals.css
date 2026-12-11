@@ -240,3 +240,25 @@ html.lenis, html.lenis body { height: auto; }
   .lx-btn::after { display: none; }
 }
 }
+
+/* Natal: gorrinho na logo (ligado por <html data-xmas>, ver lib/xmas.ts). */
+.cl-hat {
+  display: none; position: absolute; left: -16%; top: -31%; width: 64%; height: auto; overflow: visible; pointer-events: none;
+  transform: rotate(-25deg); filter: drop-shadow(0 1px 1.2px rgba(6, 48, 46, .3));
+}
+[data-xmas] .cl-hat { display: block; }
+/* logo grande de vidro: gorro proporcionalmente menor */
+.cl-hat-lg { left: -10%; top: -21.5%; width: 48%; filter: drop-shadow(0 6px 10px rgba(6, 48, 46, .22)); }
+/* céu de inverno no topo do site, para a neve branca aparecer */
+[data-xmas] .lx-page {
+  background-image:
+    radial-gradient(1200px 700px at 8% -8%, rgba(142, 226, 192, .26), transparent 60%),
+    radial-gradient(1000px 800px at 50% 110%, rgba(184, 237, 214, .35), transparent 60%),
+    radial-gradient(760px 620px at 48% 400px, rgba(255, 255, 255, .6), transparent 70%),
+    linear-gradient(180deg, #CFE0E6 0, #DDE9EC 420px, rgba(245, 248, 247, 0) 1300px);
+}
+[data-xmas] .cl-auth-page {
+  background:
+    radial-gradient(900px 500px at 10% 0%, rgba(16, 185, 129, .08), transparent 60%),
+    linear-gradient(180deg, #CFE0E6 0, #E4EDEF 70%, #EEF3F4);
+}
