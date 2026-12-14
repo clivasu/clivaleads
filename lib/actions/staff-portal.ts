@@ -94,7 +94,9 @@ const apptSchema = z.object({
 
 async function patientIdFor(c: StaffCtx, a: z.infer<typeof apptSchema>): Promise<string | null> {
   const { db, org } = c;
-  if (a.patientId) {
+  // Profissional só reaproveita a ficha de quem ele já atende: senão bastaria
+  // marcar um horário com o id de outra paciente para abrir a ficha dela.
+  if (a.patientId && (c.access.role !== "professional" || (await canSeePatient(c, a.patientId)))) {
     const { data } = await db.from("schedule_patients").select("id").eq("organization_id", org.id).eq("id", a.patientId).maybeSingle();
     if (data) return data.id as string;
   }

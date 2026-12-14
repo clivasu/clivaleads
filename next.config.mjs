@@ -8,7 +8,7 @@ const nextConfig = {
   async headers() {
     // Painel e login: não podem ser abertos dentro de outro site (clickjacking).
     // Os funis continuam podendo ser incorporados no site da clínica.
-    const PRIVATE = ["dashboard", "flows", "leads", "analytics", "schedule", "patients", "sales", "settings", "admin", "bio", "assinar", "login", "redefinir-senha", "auth"];
+    const PRIVATE = ["dashboard", "flows", "leads", "analytics", "schedule", "patients", "sales", "settings", "admin", "bio", "assinar", "login", "redefinir-senha", "auth", "equipe"];
     return [
       {
         source: "/:path*",
@@ -26,6 +26,14 @@ const nextConfig = {
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         ],
       })),
+      {
+        // Link da equipe leva um token: nunca vai para buscador nem fica em cache compartilhado.
+        source: "/equipe/:path*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
       {
         // Sem cache: o navegador precisa ver novas versões do service worker.
         source: "/sw.js",

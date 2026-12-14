@@ -3,20 +3,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Pause, Play, RotateCcw, X } from "lucide-react";
 import { RULE_META } from "@/lib/sales/config";
-import { brl, dLab, num, stepOf, type Ev, type Model } from "@/lib/sales/engine";
+import { brl, dayOfYmd, dLab, num, stepOf, ymdOf, type Ev, type Model } from "@/lib/sales/engine";
 import type { BoardHandle, Hop } from "./board";
 
-// Reviver o dia: o dia escolhido passa de novo no quadro, na ordem em que
-// aconteceu, com um relógio acelerado. Cada evento vira uma bolinha no caminho
-// dele; ao lado, o que aconteceu e o faturamento correndo.
+// Reviver o dia: o dia (ou o período) escolhido passa de novo no quadro, na ordem
+// em que aconteceu, com um relógio acelerado. Cada evento vira uma bolinha no
+// caminho dele; ao lado, o que aconteceu e o faturamento correndo.
+// Num período, cada dia com movimento ganha o mesmo tempo de tela e as noites
+// e os dias parados são pulados.
 
 const BR = 3 * 3600000; // horário de Brasília (UTC-3), como o motor
 const HOUR = 3600000;
 const BASE_MS = 75000;  // o dia inteiro em 75 s na velocidade 1x
+const MAX_DAYS = 31;    // período mais longo que dá para reviver de uma vez
+// Tempo de tela de cada dia: 75 s num dia só; num período, menos por dia (mínimo 12 s).
+const dayMsFor = (n: number) => (n <= 1 ? BASE_MS : Math.max(12000, Math.round(240000 / n)));
 const hhmm = (t: number) => new Date(t - BR).toISOString().slice(11, 16);
 const first = (name: string) => name.trim().split(/\s+/)[0] || "Paciente";
 
-interface Line { key: string; t: number; text: string; color: string; good?: boolean }
+interface Line { key: string; t: number; d: number; text: string; color: string; good?: boolean }
+interface Range { from: number; to: number }
+// Pedaço do dia com movimento: da hora cheia antes do 1º evento até 10 min depois do último.
+interface Seg { d: number; s: number; e: number }
 
 function describe(model: Model, e: Ev): string | null {
   const f = model.byId.get(e.f);
@@ -48,56 +56,79 @@ export function Replay({ model, board, hops, onClose }: {
     return [...n.entries()].sort((a, b) => b[0] - a[0]).slice(0, 6);
   }, [model]);
   // Hoje, se já tem movimento; senão o último dia com movimento.
-  const [day, setDay] = useState(() => (days.find(([d, c]) => d === model.today && c >= 6) ?? days.find(([d]) => d < model.today) ?? days[0])?.[0] ?? model.today);
+  const [range, setRange] = useState<Range>(() => {
+    const d = (days.find(([d, c]) => d === model.today && c >= 6) ?? days.find(([d]) => d < model.today) ?? days[0])?.[0] ?? model.today;
+    return { from: d, to: d };
+  });
   const [run, setRun] = useState(0);
   // recolhido: vira uma pílula pequena e o dia continua passando no quadro
   const [min, setMin] = useState(false);
   return (
-    <ReplayRun key={`${day}:${run}`} model={model} board={board} hops={hops} day={day} days={days} min={min} onMin={setMin}
-      onDay={setDay} onRestart={() => setRun((r) => r + 1)} onClose={onClose} />
+    <ReplayRun key={`${range.from}:${range.to}:${run}`} model={model} board={board} hops={hops} range={range} days={days} min={min} onMin={setMin}
+      onRange={setRange} onRestart={() => setRun((r) => r + 1)} onClose={onClose} />
   );
 }
 
-function ReplayRun({ model, board, hops, day, days, min, onMin, onDay, onRestart, onClose }: {
+function ReplayRun({ model, board, hops, range, days, min, onMin, onRange, onRestart, onClose }: {
   model: Model;
   board: React.RefObject<BoardHandle | null>;
   hops: (e: Ev) => Hop[];
-  day: number;
+  range: Range;
   days: [number, number][];
   min: boolean;
   onMin: (v: boolean) => void;
-  onDay: (d: number) => void;
+  onRange: (r: Range) => void;
   onRestart: () => void;
   onClose: () => void;
 }) {
+  const { from, to } = range, period = to > from;
+  // Em ordem de dia e depois de hora: alguns eventos têm o dia do registro e a hora de outro momento.
   const evs = useMemo(
-    () => model.ev.filter((e) => e.d === day && e.t !== undefined && e.t <= model.now && describe(model, e)).sort((a, b) => a.t! - b.t!),
-    [model, day],
+    () => model.ev.filter((e) => e.d >= from && e.d <= to && e.t !== undefined && e.t <= model.now && describe(model, e)).sort((a, b) => a.d - b.d || a.t! - b.t!),
+    [model, from, to],
   );
-  const t0 = evs.length ? Math.floor((evs[0].t! - BR) / HOUR) * HOUR + BR : day * 86400000 + BR + 7 * HOUR;
-  const t1 = evs.length ? Math.max(evs[evs.length - 1].t! + 10 * 60000, t0 + HOUR) : t0 + 11 * HOUR;
+  // Linha do tempo "virtual": o dia i vai de i a i+1, e cada evento ganha a posição dele ali.
+  const { segs, vts } = useMemo(() => {
+    const segs: Seg[] = [], vts: number[] = [];
+    for (const e of evs) {
+      let g = segs[segs.length - 1];
+      if (!g || g.d !== e.d) { g = { d: e.d, s: Math.floor((e.t! - BR) / HOUR) * HOUR + BR, e: 0 }; segs.push(g); }
+      g.s = Math.min(g.s, Math.floor((e.t! - BR) / HOUR) * HOUR + BR);
+      g.e = Math.max(g.e, e.t! + 10 * 60000, g.s + HOUR);
+    }
+    if (!segs.length) { const s = from * 86400000 + BR + 7 * HOUR; segs.push({ d: from, s, e: s + 11 * HOUR }); }
+    let i = 0;
+    for (const e of evs) {
+      while (i < segs.length - 1 && segs[i].d !== e.d) i++;
+      const g = segs[i];
+      vts.push(i + Math.min(1, Math.max(0, (e.t! - g.s) / (g.e - g.s))));
+    }
+    return { segs, vts };
+  }, [evs, from]);
+  const V = segs.length;
+  const realAt = (v: number) => { const i = Math.max(0, Math.min(V - 1, Math.floor(v || 0))), g = segs[i]; return { d: g.d, t: g.s + Math.min(1, v - i) * (g.e - g.s) }; };
 
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(true);
-  const [clock, setClock] = useState(t0);
+  const [clock, setClock] = useState(0);
   const [lines, setLines] = useState<Line[]>([]);
   const [tot, setTot] = useState({ ent: 0, acc: 0, rev: 0 });
   const idx = useRef(0);
-  const clockRef = useRef(t0);
+  const clockRef = useRef(0);
 
   useEffect(() => {
     if (!playing) return;
-    const rate = ((t1 - t0) / BASE_MS) * speed;
+    const rate = speed / dayMsFor(V);
     let raf = 0, last = performance.now();
     const frame = (now: number) => {
       const dt = Math.min(100, now - last); last = now;
-      const c = Math.min(t1, clockRef.current + dt * rate);
+      const c = Math.min(V, clockRef.current + dt * rate);
       clockRef.current = c;
       const fresh: Line[] = [];
       const add = { ent: 0, acc: 0, rev: 0 };
       let fired = 0;
       // no máximo 3 bolinhas por quadro: o resto sai nos quadros seguintes
-      while (idx.current < evs.length && evs[idx.current].t! <= c && fired < 3) {
+      while (idx.current < evs.length && vts[idx.current] <= c && fired < 3) {
         const e = evs[idx.current++];
         const color = model.byId.get(e.f)?.color ?? "#0d9488";
         const h = hops(e);
@@ -106,30 +137,42 @@ function ReplayRun({ model, board, hops, day, days, min, onMin, onDay, onRestart
         if ((e.k === "offer" && e.a) || e.k === "direct") add.acc++;
         add.rev += e.v || 0;
         const text = describe(model, e);
-        if (text) fresh.push({ key: String(idx.current), t: e.t!, text, color, good: (e.k === "offer" && e.a) || e.k === "direct" || e.k === "entry" });
+        if (text) fresh.push({ key: String(idx.current), t: e.t!, d: e.d, text, color, good: (e.k === "offer" && e.a) || e.k === "direct" || e.k === "entry" });
       }
       setClock(c);
       if (fresh.length) {
         setLines((l) => [...fresh.reverse(), ...l].slice(0, 5));
         setTot((x) => ({ ent: x.ent + add.ent, acc: x.acc + add.acc, rev: x.rev + add.rev }));
       }
-      if (c >= t1 && idx.current >= evs.length) { setPlaying(false); return; }
+      if (c >= V && idx.current >= evs.length) { setPlaying(false); return; }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [playing, speed, evs, t0, t1, model, hops, board]);
+  }, [playing, speed, evs, vts, V, model, hops, board]);
 
-  const ended = !playing && clock >= t1;
-  const pct = Math.min(100, ((clock - t0) / (t1 - t0)) * 100);
+  const ended = !playing && clock >= V;
+  const pct = Math.min(100, (clock / V) * 100);
+  const now = realAt(clock);
   const dayName = (d: number) => (d === model.today ? "Hoje" : d === model.today - 1 ? "Ontem" : dLab(d));
-  const title = day === model.today ? "hoje" : day === model.today - 1 ? "ontem" : `o dia ${dLab(day)}`;
+  const title = period ? `${dLab(from)} a ${dLab(to)}` : from === model.today ? "hoje" : from === model.today - 1 ? "ontem" : `o dia ${dLab(from)}`;
+
+  // Escolher outro dia ou um período (de / até), de quando a clínica começou até hoje.
+  const [picking, setPicking] = useState(false);
+  const [draft, setDraft] = useState({ from: ymdOf(from), to: ymdOf(to) });
+  const okYmd = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const dF = okYmd(draft.from) ? dayOfYmd(draft.from) : NaN, dT = okYmd(draft.to) ? dayOfYmd(draft.to) : NaN;
+  const err = !Number.isFinite(dF) || !Number.isFinite(dT) ? "Escolha as duas datas."
+    : dT < dF ? "A data final vem antes da inicial."
+    : dF < model.firstDay || dT > model.today ? `Escolha entre ${dLab(model.firstDay)} e hoje.`
+    : dT - dF + 1 > MAX_DAYS ? `No máximo ${MAX_DAYS} dias de uma vez.` : null;
+  const minYmd = ymdOf(model.firstDay), maxYmd = ymdOf(model.today);
 
   if (min) return (
     <div data-ui className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 py-1 pl-3 pr-1 shadow-md backdrop-blur"
       role="region" aria-label="Reviver o dia (recolhido)">
       <span className={`h-2 w-2 rounded-full ${playing ? "animate-pulse bg-violet-500" : "bg-slate-300"}`} />
-      <span className="ml-1 text-sm font-semibold tabular-nums text-slate-800">{hhmm(clock)}</span>
+      <span className="ml-1 text-sm font-semibold tabular-nums text-slate-800">{period ? `${dLab(now.d)} · ` : ""}{hhmm(now.t)}</span>
       <span className="relative mx-2 h-1 w-14 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
         <span className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-teal-400 to-violet-500" style={{ width: `${pct}%` }} />
       </span>
@@ -166,7 +209,9 @@ function ReplayRun({ model, board, hops, day, days, min, onMin, onDay, onRestart
       </div>
 
       <div className="mt-2 flex items-end justify-between">
-        <p className="text-4xl font-semibold tabular-nums tracking-tight text-slate-900">{hhmm(clock)}</p>
+        <p className="text-4xl font-semibold tabular-nums tracking-tight text-slate-900">
+          {hhmm(now.t)}{period && <span className="ml-2 text-base font-medium text-slate-500">{dayName(now.d)}</span>}
+        </p>
         <p className="pb-1 text-right text-xs text-slate-500">{num(evs.length)} acontecimentos</p>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
@@ -180,11 +225,11 @@ function ReplayRun({ model, board, hops, day, days, min, onMin, onDay, onRestart
       </div>
 
       <ul className="mt-3 min-h-[7.5rem] space-y-1">
-        {lines.length === 0 && <li className="text-xs text-slate-500">{evs.length ? "O dia começa já já…" : "Sem movimento neste dia."}</li>}
+        {lines.length === 0 && <li className="text-xs text-slate-500">{evs.length ? (period ? "O período começa já já…" : "O dia começa já já…") : period ? "Sem movimento neste período." : "Sem movimento neste dia."}</li>}
         {lines.map((l) => (
           <li key={l.key} className="flex items-start gap-2 text-[13px] leading-snug text-slate-700">
             <span className="mt-1 h-2 w-2 flex-none rounded-full" style={{ background: l.color }} />
-            <span className="w-10 flex-none tabular-nums text-slate-400">{hhmm(l.t)}</span>
+            <span className={`${period ? "w-[4.6rem]" : "w-10"} flex-none tabular-nums text-slate-400`}>{period ? `${dLab(l.d)} ` : ""}{hhmm(l.t)}</span>
             <span className={l.good ? "text-slate-900" : ""}>{l.text}</span>
           </li>
         ))}
@@ -201,17 +246,41 @@ function ReplayRun({ model, board, hops, day, days, min, onMin, onDay, onRestart
           </button>
         )}
         <div className="flex rounded-xl bg-slate-100 p-0.5" role="group" aria-label="Velocidade">
-          {[1, 2, 4].map((v) => (
+          {(period ? [1, 2, 4, 8] : [1, 2, 4]).map((v) => (
             <button key={v} type="button" aria-pressed={speed === v} onClick={() => setSpeed(v)}
               className={`rounded-lg px-2 py-1 text-xs font-semibold ${speed === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>{v}x</button>
           ))}
         </div>
-        <select value={day} onChange={(e) => onDay(Number(e.target.value))} aria-label="Dia"
-          className="ml-auto h-9 rounded-xl border border-slate-200 bg-white px-2 text-sm text-slate-700">
+        <select value={picking ? "outro" : period ? "periodo" : from} aria-label="Dia"
+          onChange={(e) => { const v = e.target.value; if (v === "outro") { setDraft({ from: ymdOf(from), to: ymdOf(to) }); setPicking(true); } else if (v !== "periodo") { setPicking(false); onRange({ from: Number(v), to: Number(v) }); } }}
+          className="ml-auto h-9 min-w-0 max-w-[9.5rem] rounded-xl border border-slate-200 bg-white px-2 text-sm text-slate-700">
           {days.map(([d, c]) => <option key={d} value={d}>{dayName(d)} · {num(c)}</option>)}
-          {!days.some(([d]) => d === day) && <option value={day}>{dayName(day)}</option>}
+          {!period && !days.some(([d]) => d === from) && <option value={from}>{dayName(from)}</option>}
+          {period && <option value="periodo">{dLab(from)} a {dLab(to)}</option>}
+          <option value="outro">Escolher datas…</option>
         </select>
       </div>
+      {picking && (
+        <form className="mt-2 rounded-xl bg-slate-50 p-2.5" onSubmit={(e) => { e.preventDefault(); if (!err) { setPicking(false); onRange({ from: dF, to: dT }); } }}>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs font-medium text-slate-600">De
+              <input type="date" required min={minYmd} max={maxYmd} value={draft.from}
+                onChange={(e) => { const v = e.target.value; setDraft((x) => ({ from: v, to: okYmd(v) && x.to < v ? v : x.to })); }}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-1.5 text-sm text-slate-800" />
+            </label>
+            <label className="text-xs font-medium text-slate-600">Até
+              <input type="date" required min={okYmd(draft.from) ? draft.from : minYmd} max={maxYmd} value={draft.to}
+                onChange={(e) => { const v = e.target.value; setDraft((x) => ({ ...x, to: v })); }}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-1.5 text-sm text-slate-800" />
+            </label>
+          </div>
+          <p className="mt-1.5 min-h-4 text-xs text-slate-500" aria-live="polite">{err ?? (dT > dF ? `${num(dT - dF + 1)} dias, só os com movimento.` : "Um dia só.")}</p>
+          <div className="mt-1.5 flex gap-1.5">
+            <button type="submit" disabled={!!err} className="h-8 flex-1 rounded-lg bg-violet-600 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-40">Reviver</button>
+            <button type="button" onClick={() => setPicking(false)} className="h-8 rounded-lg px-3 text-sm text-slate-600 hover:bg-slate-100">Cancelar</button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
