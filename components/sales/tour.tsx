@@ -9,6 +9,7 @@ import type { OfferKind } from "@/lib/sales/types";
 import type { BoardHandle } from "./board";
 import { useI18n } from "@/components/i18n/provider";
 import type { AppDict } from "@/lib/i18n/app";
+import { useSegText } from "@/components/i18n/provider";
 
 // Tour do ecossistema: o fundo fica desfocado, o bloco da vez fica em destaque
 // e um cartão explica como ele funciona. A pessoa segue, volta, deixa passar
@@ -20,7 +21,7 @@ const AUTO_MS = 9000;
 const PAD = 12;
 const REDUCED = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-export function tourSteps(model: Model, funnelId: string, T: AppDict["ecoFocus"]): Step[] {
+export function tourSteps(model: Model, funnelId: string, T: AppDict["ecoFocus"], w: (t: string) => string = (t) => t): Step[] {
   const f = model.byId.get(funnelId) ?? model.funnels[0];
   if (!f) return [];
   const c = f.id;
@@ -36,19 +37,19 @@ export function tourSteps(model: Model, funnelId: string, T: AppDict["ecoFocus"]
     {
       title: "Como funciona o seu ecossistema",
       body: [
-        "Cada faixa colorida é um funil de vendas: um caminho que a paciente percorre dentro da clínica, da primeira consulta até virar paciente de casa.",
+        w("Cada faixa colorida é um funil de vendas: um caminho que a paciente percorre dentro da clínica, da primeira consulta até virar paciente de casa."),
         `Ela entra por uma porta, recebe as ofertas na ordem certa e, quando diz não, o sistema não esquece dela: guarda o motivo, espera o momento e chama de novo.`,
         `Vamos passar bloco por bloco pelo funil ${name}. Use Seguir e Voltar, ou toque em Assistir para o tour andar sozinho.`,
       ],
     },
   ];
   if (src.length) steps.push({
-    id: `${c}:src:${src[0]}`, kicker: "Origem", title: "De onde vêm as pacientes",
+    id: `${c}:src:${src[0]}`, kicker: "Origem", title: w("De onde vêm as pacientes"),
     body: [
       named.length
         ? `Os círculos da esquerda são os canais que trazem gente para este funil: ${named.join(", ")}.`
-        : "Os círculos da esquerda mostram os canais que trazem gente para este funil. Este ainda não tem origem registrada: quando as pacientes chegarem pelo Instagram, Google, indicação ou WhatsApp, cada canal ganha o seu círculo aqui.",
-      "O número embaixo de cada um é quantas pacientes chegaram por ali no período escolhido. Os canais pagos, como Google e Facebook, levam a moedinha R$.",
+        : w("Os círculos da esquerda mostram os canais que trazem gente para este funil. Este ainda não tem origem registrada: quando as pacientes chegarem pelo Instagram, Google, indicação ou WhatsApp, cada canal ganha o seu círculo aqui."),
+      w("O número embaixo de cada um é quantas pacientes chegaram por ali no período escolhido. Os canais pagos, como Google e Facebook, levam a moedinha R$."),
       "Quando alguém chega hoje, uma bolinha com as iniciais dela anda pela linha até a porta de entrada.",
     ],
   });
@@ -56,7 +57,7 @@ export function tourSteps(model: Model, funnelId: string, T: AppDict["ecoFocus"]
     id: `${c}:entry`, kicker: "Porta de entrada", title: entry.procedure,
     body: [
       `É o primeiro procedimento do funil, o mais fácil de dizer sim: ${brl(entry.price)}, ${num(entry.minutes)} min, margem de ${brl(entry.price - entry.cost)}.`,
-      "O número grande são as entradas no período e, ao lado, quantas pacientes voltaram. A linha fina mostra o movimento dia a dia e as bolinhas são as últimas pacientes.",
+      w("O número grande são as entradas no período e, ao lado, quantas pacientes voltaram. A linha fina mostra o movimento dia a dia e as bolinhas são as últimas pacientes."),
       "Toque no card para ver quem entrou, mudar preço e tempo e marcar as ofertas feitas na consulta.",
     ],
   });
@@ -88,13 +89,13 @@ export function tourSteps(model: Model, funnelId: string, T: AppDict["ecoFocus"]
       id: `${c}:tag`, kicker: "Etiqueta", title: "#reaquecer",
       body: [
         "Quem recusou todas as ofertas recebe a etiqueta #reaquecer. Ela não fica esquecida numa lista: entra na fila para ser chamada de novo no momento certo.",
-        "O número mostra quantas pacientes estão com a etiqueta agora.",
+        w("O número mostra quantas pacientes estão com a etiqueta agora."),
       ],
     },
     {
       id: `${c}:wait`, kicker: "Espera", title: `${num(r.reheat.waitDays)} dias de espera`,
       body: [
-        `O relógio segura o contato por ${num(r.reheat.waitDays)} dias. É o tempo para a paciente pensar sem se sentir pressionada.`,
+        w(`O relógio segura o contato por ${num(r.reheat.waitDays)} dias. É o tempo para a paciente pensar sem se sentir pressionada.`),
         "Você muda esse prazo nas regras de follow-up, no primeiro botão das ferramentas do quadro.",
       ],
     },
@@ -102,30 +103,30 @@ export function tourSteps(model: Model, funnelId: string, T: AppDict["ecoFocus"]
       id: `${c}:reheat`, kicker: "Follow-up", title: RULE_META.reheat.name,
       body: [
         "Passada a espera, a equipe manda esta mensagem pelo WhatsApp com um antes e depois e uma condição especial. O D+ mostra quantos dias depois ela sai.",
-        "Embaixo: quantas mensagens foram enviadas e quantas pacientes voltaram. A linha laranja leva quem voltou direto para a oferta.",
-        "A mensagem aparece pronta, com o nome da paciente, na aba Follow-up.",
+        w("Embaixo: quantas mensagens foram enviadas e quantas pacientes voltaram. A linha laranja leva quem voltou direto para a oferta."),
+        w("A mensagem aparece pronta, com o nome da paciente, na aba Follow-up."),
       ],
     },
     {
       id: `${c}:posfu`, kicker: "Follow-up", title: RULE_META.posfu.name,
       body: [
         `Quem fechou qualquer oferta recebe uma mensagem ${num(r.posfu.waitDays)} dias depois perguntando como está.`,
-        "Cuida da paciente, traz foto do resultado para o médico acompanhar e deixa a porta aberta para o retorno.",
+        w("Cuida da paciente, traz foto do resultado para o médico acompanhar e deixa a porta aberta para o retorno."),
       ],
     },
     {
-      id: `${c}:ret`, kicker: "Retorno", title: "A paciente volta",
+      id: `${c}:ret`, kicker: "Retorno", title: w("A paciente volta"),
       body: [
-        `Fecha o ciclo: passado o prazo do funil (${num(f.returnDays)} dias), a paciente recebe o convite de retorno e volta para a porta de entrada.`,
-        "Retorno é a venda mais barata da clínica, porque a paciente já confia. O card mostra quantas voltaram e quanto isso faturou.",
+        w(`Fecha o ciclo: passado o prazo do funil (${num(f.returnDays)} dias), a paciente recebe o convite de retorno e volta para a porta de entrada.`),
+        w("Retorno é a venda mais barata da clínica, porque a paciente já confia. O card mostra quantas voltaram e quanto isso faturou."),
       ],
     },
   );
   if (to) steps.push({
     id: `${c}:bridge`, kicker: "Ponte", title: `Ponte para ${to.name.replace(/^Funil\s+/i, "")}`,
     body: [
-      "Quem já é paciente deste funil é avaliada para o funil vizinho na própria consulta.",
-      "A linha colorida leva até a porta de entrada do outro funil. É assim que a paciente de um procedimento vira paciente de vários.",
+      w("Quem já é paciente deste funil é avaliada para o funil vizinho na própria consulta."),
+      w("A linha colorida leva até a porta de entrada do outro funil. É assim que a paciente de um procedimento vira paciente de vários."),
     ],
   });
   if (model.plan.enabled) steps.push({
@@ -139,7 +140,7 @@ export function tourSteps(model: Model, funnelId: string, T: AppDict["ecoFocus"]
     {
       id: `${c}:score`, kicker: "Placar", title: "O placar do funil",
       body: [
-        "O resumo do funil no período escolhido: faturamento, lucro por hora de cadeira, ticket por paciente e o gargalo, a etapa onde mais gente para.",
+        w("O resumo do funil no período escolhido: faturamento, lucro por hora de cadeira, ticket por paciente e o gargalo, a etapa onde mais gente para."),
         "Troque o período no topo (Hoje, 7 dias, 30 dias, 12 meses) e o placar e todos os cards acompanham.",
       ],
     },
@@ -161,7 +162,7 @@ export function tourSteps(model: Model, funnelId: string, T: AppDict["ecoFocus"]
     {
       title: "Pronto, esse é o seu ecossistema",
       body: [
-        "Toque em qualquer card para ver as pacientes, os números e editar.",
+        w("Toque em qualquer card para ver as pacientes, os números e editar."),
         "Os outros funis funcionam do mesmo jeito. Para ver este tour de novo, use o botão Como funciona.",
       ],
     },
@@ -177,8 +178,9 @@ export function EcoTour({ model, funnelId, board, onClose }: {
   board: React.RefObject<BoardHandle | null>;
   onClose: () => void;
 }) {
+  const { w } = useSegText();
   const { t } = useI18n();
-  const [steps] = useState(() => tourSteps(model, funnelId, t.ecoFocus));
+  const [steps] = useState(() => tourSteps(model, funnelId, t.ecoFocus, w));
   const [i, setI] = useState(0);
   const [auto, setAuto] = useState(false);
   const [hole, setHole] = useState<R | null>(null);

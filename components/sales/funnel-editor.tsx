@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { FUNNEL_COLORS, PROFESSIONS, STEP_LABEL, templatesOf } from "@/lib/sales/config";
 import type { SalesFunnel, SalesPro, SalesStep, StepKind } from "@/lib/sales/types";
+import { useSegText } from "@/components/i18n/provider";
 
 const input = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-400 focus:outline-none";
 const blank = (kind: StepKind): SalesStep => ({ kind, procedure: "", price: 0, cost: 0, minutes: 60 });
@@ -145,6 +146,7 @@ export function FunnelEditor({ funnel, funnels, procedures, pros = [], onSave, o
 // Escolher modelos prontos da área ou começar do zero. Sem funis, ocupa a tela;
 // com funis, abre pelo botão + do quadro (modal com onClose).
 export function FunnelOnboarding({ onTemplates, onBlank, canEdit, onClose, existing = [] }: { onTemplates: (keys: string[]) => Promise<string | null>; onBlank: () => void; canEdit: boolean; onClose?: () => void; existing?: string[] }) {
+  const { w } = useSegText();
   const [prof, setProf] = useState(PROFESSIONS[0].key);
   const list = templatesOf(prof);
   // Modelo com o mesmo nome de um funil do quadro começa desmarcado.
@@ -158,7 +160,7 @@ export function FunnelOnboarding({ onTemplates, onBlank, canEdit, onClose, exist
     <div className={`relative rounded-3xl border border-slate-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 ${onClose ? "p-5 md:p-8" : "p-6 md:p-10"}`}>
       {onClose && <button type="button" onClick={onClose} aria-label="Fechar" className="absolute right-3 top-3 rounded-full p-2 text-slate-500 hover:bg-white hover:text-slate-800"><X className="h-5 w-5" /></button>}
       <h2 className="pr-10 text-2xl font-bold tracking-tight text-slate-900">{onClose ? "Novo funil" : "Monte o ecossistema de vendas da clínica"}</h2>
-      <p className="mt-2 max-w-2xl text-slate-600">{onClose ? "Use um modelo pronto da sua área ou comece um funil do zero. Os modelos entram no quadro ao lado dos funis que você já tem." : "Cada funil é uma escada: o procedimento que a paciente procura, o próximo passo do tratamento e duas ofertas menores para quem disser não. Os funis se ligam por pontes e levam ao plano de manutenção."}</p>
+      <p className="mt-2 max-w-2xl text-slate-600">{onClose ? "Use um modelo pronto da sua área ou comece um funil do zero. Os modelos entram no quadro ao lado dos funis que você já tem." : w("Cada funil é uma escada: o procedimento que a paciente procura, o próximo passo do tratamento e duas ofertas menores para quem disser não. Os funis se ligam por pontes e levam ao plano de manutenção.")}</p>
       {canEdit ? (
         <>
           <p className="mt-6 text-sm font-semibold text-slate-700">Escolha a sua área para ver os modelos prontos</p>

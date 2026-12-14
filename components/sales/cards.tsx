@@ -7,6 +7,7 @@ import { brl, kbrl, nodeStat, num, pct, stepOf, type Metrics, type Model } from 
 import type { SalesFunnel } from "@/lib/sales/types";
 import type { BoardNode } from "./layout";
 import s from "./sales.module.css";
+import { useSegText } from "@/components/i18n/provider";
 
 // Card ID: o cartão de cada etapa do ecossistema, com pulseira de identificação.
 
@@ -91,6 +92,7 @@ function SourceGlyph({ name }: { name: string }) {
 }
 
 export function CardBody({ n, model, m, periodLabel }: { n: BoardNode; model: Model; m: Metrics | null; periodLabel: string }) {
+  const { w } = useSegText();
   const f = n.f ? model.byId.get(n.f) : undefined;
   const x = nodeStat(m, n.id);
   const fc = f?.color ?? "#0d9488";
@@ -137,7 +139,7 @@ export function CardBody({ n, model, m, periodLabel }: { n: BoardNode; model: Mo
           <span className={s.ci}><MessageCircle size={22} /><em className={s.dd}>D+{num(r.waitDays)}</em></span>
           <span className={s.ct}>
             <b><span>{meta.name}</span><em>{x.n ? pct(x.a / x.n) : ""}</em></b>
-            <span>{fillMsg(r.message, { nome: "Ana", proc: of, oferta: of })}</span>
+            <span>{w(fillMsg(r.message, { nome: "Ana", proc: of, oferta: of }))}</span>
             <span>{num(x.n)} enviadas{x.n ? `, ${num(x.a)} voltaram` : ""}</span>
           </span>
         </div>
@@ -190,7 +192,7 @@ export function CardBody({ n, model, m, periodLabel }: { n: BoardNode; model: Mo
             <SourceGlyph name={n.s ?? ""} />
             {/facebook|meta|google/i.test(n.s ?? "") && <span className={s.coin}>R$</span>}
           </div>
-          <div className={s.lb}><b>{n.s === BRIDGE_SOURCE ? "Ponte" : n.s}</b>{num(x.n)} pacientes</div>
+          <div className={s.lb}><b>{n.s === BRIDGE_SOURCE ? "Ponte" : n.s}</b>{num(x.n)}{w(" pacientes")}</div>
         </>
       );
     }
@@ -200,9 +202,9 @@ export function CardBody({ n, model, m, periodLabel }: { n: BoardNode; model: Mo
       return (
         <div className={s.sc} style={{ ["--c" as string]: fc }}>
           <div className={s.sch}><b>Placar do funil</b><span>{periodLabel}</span></div>
-          <div className={s.scv}><span>Faturamento</span><strong>{kbrl(F?.rev ?? 0)}</strong><small>{num(F?.np ?? 0)} pacientes</small></div>
+          <div className={s.scv}><span>Faturamento</span><strong>{kbrl(F?.rev ?? 0)}</strong><small>{num(F?.np ?? 0)}{w(" pacientes")}</small></div>
           <div className={s.scv}><span>Lucro por hora</span><strong>{brl(F?.ph ?? 0)}</strong><small>de cadeira</small></div>
-          <div className={s.scv}><span>Ticket</span><strong>{brl(F?.ticket ?? 0)}</strong><small>por paciente</small></div>
+          <div className={s.scv}><span>Ticket</span><strong>{brl(F?.ticket ?? 0)}</strong><small>{w("por paciente")}</small></div>
           <div className={s.scv}><span>Gargalo</span><strong className={s.hv}>{F?.hot ? STEP_LABEL[F.hot] : "Sem dados"}</strong><small>{hs ? `${pct(hs.r)} aceitam` : "marque as ofertas"}</small></div>
         </div>
       );

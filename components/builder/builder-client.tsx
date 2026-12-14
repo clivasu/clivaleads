@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/components/i18n/provider";
 import { LOCALES } from "@/lib/i18n/config";
 import { DEFAULT_CONSENT, LANG_SETTING, runnerLang } from "@/lib/i18n/runner";
+import { useSegText } from "@/components/i18n/provider";
 
 // Emojis rápidos para as opções de pergunta.
 const QUICK_EMOJIS = ["😊", "😍", "🔥", "✨", "💚", "👍", "❤️", "📸", "💔", "🔁", "🗓️", "🎁", "💉", "👃", "🌟", "🙌", "💪", "🦷", "👀", "😮‍💨"];
@@ -647,6 +648,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const inputCls = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-400 focus:outline-none";
 
 function Inspector({ step, onChange }: { step: FlowStep; onChange: (p: Partial<FlowStep["config"]>) => void }) {
+  const { w } = useSegText();
   const c = step.config;
   const t = step.type;
 
@@ -1184,7 +1186,7 @@ function Inspector({ step, onChange }: { step: FlowStep; onChange: (p: Partial<F
         <>
           <Field label="Depoimento"><textarea className={inputCls} rows={3} value={c.quote ?? ""} onChange={(e) => onChange({ quote: e.target.value })} /></Field>
           <Field label="Autor"><input className={inputCls} value={c.author ?? ""} onChange={(e) => onChange({ author: e.target.value })} /></Field>
-          <Field label="Foto do paciente (URL)"><input className={inputCls} value={c.avatar_url ?? ""} onChange={(e) => onChange({ avatar_url: e.target.value })} placeholder="https://..." /></Field>
+          <Field label={w("Foto do paciente (URL)")}><input className={inputCls} value={c.avatar_url ?? ""} onChange={(e) => onChange({ avatar_url: e.target.value })} placeholder="https://..." /></Field>
           <div className="-mt-2 mb-3"><UploadButton label="Enviar foto" maxSizeMB={5} onUploaded={(url) => onChange({ avatar_url: url })} /></div>
         </>
       )}
@@ -1385,12 +1387,13 @@ function SizeField({ label, value, onChange }: { label: string; value: string; o
 }
 
 function BookingInspector({ c, onChange }: { c: FlowStep["config"]; onChange: (p: Partial<FlowStep["config"]>) => void }) {
+  const { w } = useSegText();
   const opts = useContext(BookingOptionsCtx);
   const proc = opts.procedures.find((p) => p.name.toLowerCase() === (c.booking_procedure ?? "").toLowerCase());
   return (
     <div className="space-y-3">
       <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-        O paciente vê só horários livres da sua Agenda e o agendamento entra nela na hora. Horário de funcionamento, feriados e antecedência ficam em Configurações → Agendamento online.
+        {w("O paciente vê só horários livres da sua Agenda e o agendamento entra nela na hora. Horário de funcionamento, feriados e antecedência ficam em Configurações → Agendamento online.")}
       </p>
       <Field label="Procedimento">
         <input className={inputCls} list="booking-procs" value={c.booking_procedure ?? ""} onChange={(e) => onChange({ booking_procedure: e.target.value })} placeholder="Ex.: Avaliação" />
@@ -1797,6 +1800,7 @@ function FunnelLanguageField({ s, setS }: { s: FunnelSettings; setS: (p: Partial
 }
 
 function SettingsPanel({ s, setS, flowId, handle, hasWebhookSecret = false, hasHeadScripts = false }: { s: FunnelSettings; setS: (p: Partial<FunnelSettings>) => void; slug?: string; flowId: string; handle: string; hasWebhookSecret?: boolean; hasHeadScripts?: boolean }) {
+  const { w } = useSegText();
   return (
     <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
       <div className="mx-auto max-w-2xl space-y-5">
@@ -1847,17 +1851,17 @@ function SettingsPanel({ s, setS, flowId, handle, hasWebhookSecret = false, hasH
             ) : (
               <Field label="Google Tag Manager">
                 <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
-                  Indisponível: o GTM executa scripts livres, que podem ler as respostas dos pacientes. Use os IDs diretos ao lado.{s.gtm && ` O ID salvo (${s.gtm}) ficou guardado e não é carregado.`}
+                  {w("Indisponível: o GTM executa scripts livres, que podem ler as respostas dos pacientes. Use os IDs diretos ao lado.")}{s.gtm && ` O ID salvo (${s.gtm}) ficou guardado e não é carregado.`}
                 </p>
               </Field>
             )}
           </div>
           <p className="mt-1 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-            Os pixels só carregam depois que o paciente clicar em “Aceitar” no aviso de cookies. Eventos enviados: visita, lead (concluiu o funil) e contato (abriu o WhatsApp). Respostas, nome, telefone, e-mail e score nunca são enviados.
+            {w("Os pixels só carregam depois que o paciente clicar em “Aceitar” no aviso de cookies. Eventos enviados: visita, lead (concluiu o funil) e contato (abriu o WhatsApp). Respostas, nome, telefone, e-mail e score nunca são enviados.")}
           </p>
           <Field label="Scripts no <head> (avançado)">
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              Desativado por segurança: scripts livres podem roubar dados dos pacientes (LGPD). Use os campos de pixel acima.
+              {w("Desativado por segurança: scripts livres podem roubar dados dos pacientes (LGPD). Use os campos de pixel acima.")}
               {hasHeadScripts && " O script salvo antes foi guardado e não é mais executado."}
             </p>
           </Field>

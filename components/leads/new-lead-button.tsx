@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Plus, X } from "lucide-react";
 import { createManualLead } from "@/lib/actions/leads";
 import { cn } from "@/lib/utils";
+import { useSegText } from "@/components/i18n/provider";
 
 const input = "h-10 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-emerald-400 focus:outline-none";
 const SOURCES = ["Indicação", "Instagram", "WhatsApp", "Ligação", "Passou na frente", "Facebook", "Google", "Evento", "Outro"];
@@ -12,6 +13,7 @@ const STATUSES: [string, string][] = [["new", "Novo"], ["qualified", "Qualificad
 
 // Botão "Novo lead" da página Leads: cadastro manual (fora dos funis).
 export function NewLeadButton({ procedures }: { procedures: string[] }) {
+  const { w } = useSegText();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ name: "", phone: "", email: "", procedure: "", source: "Indicação", interest: "warm" as "hot" | "warm" | "cold", status: "new", notes: "", createPatient: true });
@@ -71,10 +73,10 @@ export function NewLeadButton({ procedures }: { procedures: string[] }) {
               <label className="block"><span className="mb-1 block text-xs font-medium text-slate-500">Status</span>
                 <select className={input} value={f.status} onChange={(e) => set({ status: e.target.value })}>{STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
               <label className="block"><span className="mb-1 block text-xs font-medium text-slate-500">Observações</span>
-                <textarea rows={3} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-400 focus:outline-none" value={f.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Ex.: indicada pela paciente Ana; quer orçamento de pacote" /></label>
+                <textarea rows={3} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-400 focus:outline-none" value={f.notes} onChange={(e) => set({ notes: e.target.value })} placeholder={w("Ex.: indicada pela paciente Ana; quer orçamento de pacote")} /></label>
               <label className="flex items-center gap-2 text-sm text-slate-600">
                 <input type="checkbox" className="h-4 w-4 accent-emerald-500" checked={f.createPatient} onChange={(e) => set({ createPatient: e.target.checked })} />
-                Criar também a ficha de paciente
+                {w("Criar também a ficha de paciente")}
               </label>
               {error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
               <div className="flex justify-end gap-2 border-t pt-4">

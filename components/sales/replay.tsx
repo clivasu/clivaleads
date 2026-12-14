@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, Pause, Play, RotateCcw, X } from "lucide-react"
 import { RULE_META } from "@/lib/sales/config";
 import { brl, dayOfYmd, dLab, num, stepOf, ymdOf, type Ev, type Model } from "@/lib/sales/engine";
 import type { BoardHandle, Hop } from "./board";
+import { useSegText } from "@/components/i18n/provider";
 
 // Reviver o dia: o dia (ou o período) escolhido passa de novo no quadro, na ordem
 // em que aconteceu, com um relógio acelerado. Cada evento vira uma bolinha no
@@ -19,16 +20,16 @@ const MAX_DAYS = 31;    // período mais longo que dá para reviver de uma vez
 // Tempo de tela de cada dia: 75 s num dia só; num período, menos por dia (mínimo 12 s).
 const dayMsFor = (n: number) => (n <= 1 ? BASE_MS : Math.max(12000, Math.round(240000 / n)));
 const hhmm = (t: number) => new Date(t - BR).toISOString().slice(11, 16);
-const first = (name: string) => name.trim().split(/\s+/)[0] || "Paciente";
+const first = (name: string, fallback: string) => name.trim().split(/\s+/)[0] || fallback;
 
 interface Line { key: string; t: number; d: number; text: string; color: string; good?: boolean }
 interface Range { from: number; to: number }
 // Pedaço do dia com movimento: da hora cheia antes do 1º evento até 10 min depois do último.
 interface Seg { d: number; s: number; e: number }
 
-function describe(model: Model, e: Ev): string | null {
+function describe(model: Model, e: Ev, who0 = "Paciente"): string | null {
   const f = model.byId.get(e.f);
-  const who = first(model.people.get(e.p)?.name ?? "");
+  const who = first(model.people.get(e.p)?.name ?? "", who0);
   const proc = (k: string) => (f ? stepOf(f, k as never)?.procedure : undefined) ?? f?.name ?? "";
   const seller = e.sl ? model.team.find((x) => x.id === e.sl)?.name : undefined;
   const by = seller ? ` · ${seller.split(" ·")[0].split(" ")[0]}` : "";
@@ -81,6 +82,7 @@ function ReplayRun({ model, board, hops, range, days, min, onMin, onRange, onRes
   onRestart: () => void;
   onClose: () => void;
 }) {
+  const { w } = useSegText();
   const { from, to } = range, period = to > from;
   // Em ordem de dia e depois de hora: alguns eventos têm o dia do registro e a hora de outro momento.
   const evs = useMemo(
@@ -136,7 +138,7 @@ function ReplayRun({ model, board, hops, range, days, min, onMin, onRange, onRes
         if (e.k === "entry") add.ent++;
         if ((e.k === "offer" && e.a) || e.k === "direct") add.acc++;
         add.rev += e.v || 0;
-        const text = describe(model, e);
+        const text = describe(model, e, w("Paciente"));
         if (text) fresh.push({ key: String(idx.current), t: e.t!, d: e.d, text, color, good: (e.k === "offer" && e.a) || e.k === "direct" || e.k === "entry" });
       }
       setClock(c);

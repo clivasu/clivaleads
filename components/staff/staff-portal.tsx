@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { PortalLeads } from "./portal-leads";
 import { PortalFunnels } from "./portal-funnels";
 import { PortalPatients } from "./portal-patients";
+import { useSegText } from "@/components/i18n/provider";
 
 type Tab = "agenda" | "pacientes" | "leads" | "funis";
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -24,6 +25,7 @@ function greeting(d = new Date()) {
 }
 
 export function StaffPortal({ data }: { data: PortalData }) {
+  const { w } = useSegText();
   const router = useRouter();
   const { me, token, demo } = data;
   const secretary = me.role === "secretary";
@@ -50,7 +52,7 @@ export function StaffPortal({ data }: { data: PortalData }) {
 
   const tabs: { k: Tab; label: string; icon: typeof CalendarDays; badge?: number }[] = [
     { k: "agenda", label: secretary ? "Agenda" : "Minha agenda", icon: CalendarDays },
-    { k: "pacientes", label: "Pacientes", icon: Users },
+    { k: "pacientes", label: w("Pacientes"), icon: Users },
     ...(secretary ? [
       { k: "leads" as Tab, label: "Leads", icon: Sparkles, badge: data.leads.filter((l) => l.status === "new").length },
       { k: "funis" as Tab, label: "Funis", icon: BarChart3 },
@@ -120,7 +122,7 @@ export function StaffPortal({ data }: { data: PortalData }) {
           </div>
           <div className="grid grid-cols-3 gap-2 sm:flex">
             <Stat icon={CalendarDays} label="Hoje" value={String(todays.length)} sub={todays.length === 1 ? "horário" : "horários"} />
-            <Stat icon={Clock3} label="Próximo" value={next ? fmtHour(next.start) : "—"} sub={next ? patientName(next.patientId).split(" ")[0] || "paciente" : "sem mais hoje"} />
+            <Stat icon={Clock3} label="Próximo" value={next ? fmtHour(next.start) : "—"} sub={next ? patientName(next.patientId).split(" ")[0] || w("paciente") : "sem mais hoje"} />
             {secretary
               ? <Stat icon={Sparkles} label="Leads novos" value={String(newLeads)} sub="últimas 24h" accent={newLeads > 0} />
               : <Stat icon={Users} label="Em atendimento" value={String(inRoom)} sub="agora" />}

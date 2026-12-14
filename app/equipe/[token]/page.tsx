@@ -1,5 +1,8 @@
 import { isSupabaseConfigured } from "@/lib/env";
-import { DEMO_TOKENS, demoSession, findAccess, staffSeatOk, staffSession } from "@/lib/staff/context";
+import { DEMO_TOKENS, demoSession, findAccess, orgSegment, staffSeatOk, staffSession } from "@/lib/staff/context";
+import { SegmentProvider } from "@/components/i18n/provider";
+import { demoOrg } from "@/lib/demo-data";
+import { asSegment } from "@/lib/segment";
 import { isToken } from "@/lib/staff/secret";
 import { demoPortalData, getPortalData, periodDays } from "@/lib/data/staff-portal";
 import { StaffLogin, StaffNotice } from "@/components/staff/staff-login";
@@ -24,12 +27,15 @@ export default async function StaffPage({ params, searchParams }: {
       return <StaffLogin token={token} name={role === "secretary" ? "Fernanda" : "Dra. Sofia"} orgName="Clínica Demo" orgLogo={null}
         roleLabel={role === "secretary" ? "Recepção" : "Profissional"} hint="Demonstração: use o código 123456." />;
     }
-    return <StaffPortal data={demoPortalData(token, active, days)} />;
+    return <SegmentProvider segment={asSegment(demoOrg.segment)}><StaffPortal data={demoPortalData(token, active, days)} /></SegmentProvider>;
   }
 
   if (!isToken(token)) return <StaffNotice title="Link não encontrado" body="Confira o link que a clínica enviou." />;
   const ctx = await staffSession(token);
-  if (ctx) return <StaffPortal data={await getPortalData(ctx, token, days)} />;
+  if (ctx) {
+    const [data, segment] = await Promise.all([getPortalData(ctx, token, days), orgSegment(ctx.org.id)]);
+    return <SegmentProvider segment={segment}><StaffPortal data={data} /></SegmentProvider>;
+  }
 
   const found = await findAccess(token);
   if (!found) return <StaffNotice title="Link não encontrado" body="Confira o link que a clínica enviou ou peça um novo." />;

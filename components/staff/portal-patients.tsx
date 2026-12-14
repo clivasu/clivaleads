@@ -9,6 +9,7 @@ import type { PortalData } from "@/lib/staff/portal-shared";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
 import { iso } from "@/lib/demo-schedule";
 import { cn } from "@/lib/utils";
+import { useSegText } from "@/components/i18n/provider";
 
 const STATUS: Record<string, string> = { registered: "Agendado", confirmed: "Confirmado", in_progress: "Em atendimento", done: "Atendido", cancelled: "Cancelado" };
 const inputCls = "w-full rounded-xl border border-silver-200 bg-white/80 px-3 py-2.5 text-sm text-ink outline-none transition focus:border-mint-400 focus:ring-4 focus:ring-mint-200/50";
@@ -23,6 +24,7 @@ function age(birth: string | null) {
 }
 
 export function PortalPatients({ data, openId, onOpened }: { data: PortalData; openId: string | null; onOpened: () => void }) {
+  const { w } = useSegText();
   const secretary = data.me.role === "secretary";
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(60);
@@ -52,20 +54,20 @@ export function PortalPatients({ data, openId, onOpened }: { data: PortalData; o
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <label className="lx-glass lx-rim flex h-12 flex-1 items-center gap-2 rounded-full px-5">
           <Search className="h-4 w-4 text-ink-mute" />
-          <span className="sr-only">Buscar paciente</span>
-          <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(60); }} placeholder={`Buscar entre ${list.length.toLocaleString("pt-BR")} pacientes por nome ou telefone`}
+          <span className="sr-only">{w("Buscar paciente")}</span>
+          <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(60); }} placeholder={w(`Buscar entre ${list.length.toLocaleString("pt-BR")} pacientes por nome ou telefone`)}
             className="w-full bg-transparent text-[0.95rem] text-ink outline-none placeholder:text-ink-mute" />
         </label>
         {secretary && (
           <button onClick={() => setOpen("new")} className="lx-btn flex h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium">
-            <UserPlus className="h-4 w-4" /> Novo paciente
+            <UserPlus className="h-4 w-4" /> {w("Novo paciente")}
           </button>
         )}
       </div>
 
       <div className="lx-glass lx-rim mt-5 overflow-hidden rounded-[2rem]">
         {list.length === 0 ? (
-          <p className="p-10 text-center text-sm text-ink-mute">{q ? "Ninguém com esse nome ou telefone." : "Nenhum paciente por aqui ainda."}</p>
+          <p className="p-10 text-center text-sm text-ink-mute">{q ? "Ninguém com esse nome ou telefone." : w("Nenhum paciente por aqui ainda.")}</p>
         ) : (
           <ul className="divide-y divide-white/70">
             {list.slice(0, limit).map((p) => {
@@ -101,6 +103,7 @@ export function PortalPatients({ data, openId, onOpened }: { data: PortalData; o
 }
 
 function PatientDrawer({ id, data, onClose }: { id: string; data: PortalData; onClose: () => void }) {
+  const { w } = useSegText();
   const router = useRouter();
   const secretary = data.me.role === "secretary";
   const isNew = id === "new";
@@ -153,19 +156,19 @@ function PatientDrawer({ id, data, onClose }: { id: string; data: PortalData; on
     <>
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="fixed inset-0 z-50 bg-lagoon-900/25 backdrop-blur-[2px]" />
       <motion.aside initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0 }} transition={{ type: "spring", stiffness: 300, damping: 32 }}
-        data-lenis-prevent role="dialog" aria-modal="true" aria-label={isNew ? "Novo paciente" : "Ficha da paciente"}
+        data-lenis-prevent role="dialog" aria-modal="true" aria-label={isNew ? w("Novo paciente") : w("Ficha da paciente")}
         className="fixed inset-y-2 right-2 z-50 flex w-[min(460px,calc(100vw-1rem))] flex-col overflow-hidden rounded-[2rem] bg-gradient-to-b from-white to-pearl-100 shadow-2xl ring-1 ring-white">
         <div className="flex items-start justify-between gap-3 border-b border-silver-100 p-5">
           <div className="min-w-0">
             <p className="font-spec text-[10px] uppercase tracking-[0.14em] text-ink-mute">{isNew ? "Cadastro" : "Ficha"}</p>
-            <p className="mt-1 truncate text-2xl font-light tracking-[-0.03em] text-ink">{isNew ? "Novo paciente" : p?.name ?? "Carregando…"}</p>
+            <p className="mt-1 truncate text-2xl font-light tracking-[-0.03em] text-ink">{isNew ? w("Novo paciente") : p?.name ?? "Carregando…"}</p>
             {!isNew && p && <p className="text-sm text-ink-mute">{[a !== null ? `${a} anos` : null, p.source, p.createdAt ? `desde ${new Date(p.createdAt).toLocaleDateString("pt-BR", { month: "short", year: "numeric" })}` : null].filter(Boolean).join(" · ")}</p>}
           </div>
           <button onClick={onClose} className="lx-btn-pearl flex h-9 w-9 shrink-0 items-center justify-center rounded-full" aria-label="Fechar"><X className="h-4 w-4" /></button>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {err && <p className="rounded-2xl bg-rose-50 px-4 py-2 text-sm text-rose-700 ring-1 ring-rose-200">{err}</p>}
+          {err && <p className="rounded-2xl bg-rose-50 px-4 py-2 text-sm text-rose-700 ring-1 ring-rose-200">{w(err)}</p>}
 
           {!isNew && p && (
             <>
@@ -197,7 +200,7 @@ function PatientDrawer({ id, data, onClose }: { id: string; data: PortalData; on
               )}
               <Field label="Observações"><textarea rows={3} className={cn(inputCls, "resize-none")} value={form.notes} onChange={set("notes")} placeholder="Preferências, horários, lembretes…" /></Field>
               <button onClick={save} disabled={pending || !form.name.trim()} className="lx-btn flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-medium disabled:opacity-60">
-                <Save className="h-4 w-4" /> {pending ? "Salvando…" : saved ? "Salvo" : isNew ? "Cadastrar paciente" : "Salvar alterações"}
+                <Save className="h-4 w-4" /> {pending ? "Salvando…" : saved ? "Salvo" : isNew ? w("Cadastrar paciente") : "Salvar alterações"}
               </button>
             </div>
           )}

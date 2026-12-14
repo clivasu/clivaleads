@@ -7,6 +7,7 @@ import {
   AWAY_OPTIONS, PATIENT_SORTS, SITUATIONS, patientsQuery,
   type PatientFilters as Filters, type Situation,
 } from "@/lib/patient-insights";
+import { useSegText } from "@/components/i18n/provider";
 
 const SIT_COLOR: Record<Situation | "todos", string> = {
   todos: "bg-slate-900 text-white",
@@ -21,6 +22,7 @@ const num = (v: string) => (/^\d{1,4}$/.test(v.trim()) ? Number(v.trim()) : null
 
 // Filtros da lista de Pacientes na URL: o servidor recalcula a lista.
 export function PatientFilters({ filters, counts }: { filters: Filters; counts: Record<Situation | "todos", number> }) {
+  const { w } = useSegText();
   const router = useRouter();
   const pathname = usePathname();
   const [pending, start] = useTransition();
@@ -52,7 +54,7 @@ export function PatientFilters({ filters, counts }: { filters: Filters; counts: 
         {filters.q && <button type="button" onClick={() => { setQ(""); go({ q: "" }); }} className="text-xs text-slate-400 hover:text-slate-600">limpar</button>}
       </form>
 
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Situação do paciente">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={w("Situação do paciente")}>
         {sits.map((s) => {
           const on = filters.situacao === s.key;
           return (

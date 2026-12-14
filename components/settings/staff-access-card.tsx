@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { createStaffAccess, deleteStaffAccess, regenerateStaffCode, setStaffActive } from "@/lib/actions/staff";
 import type { StaffAdmin, StaffRow } from "@/lib/data/staff";
 import { cn } from "@/lib/utils";
+import { useSegText } from "@/components/i18n/provider";
 
 const cls = "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-emerald-400 focus:outline-none";
 
@@ -50,6 +51,7 @@ function Reveal({ name, link, code, onClose }: { name: string; link?: string; co
 }
 
 export function StaffAccessCard({ data, baseUrl }: { data: StaffAdmin; baseUrl: string }) {
+  const { w } = useSegText();
   const [rows, setRows] = useState<StaffRow[]>(data.rows);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: "", role: "secretary" as StaffRow["role"], professionalId: data.pros[0]?.id ?? "", sellerId: "" });
@@ -64,8 +66,7 @@ export function StaffAccessCard({ data, baseUrl }: { data: StaffAdmin; baseUrl: 
     <CardHeader>
       <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5 text-emerald-600" /> Acesso da equipe</CardTitle>
       <p className="text-sm text-slate-500">
-        Cada secretária e cada profissional recebe um link próprio e entra com um código de 6 números. A secretária vê a agenda de todos,
-        os pacientes, os leads e os funis. O profissional vê só a própria agenda e os pacientes dele. Vendas, Ecossistema e configurações ficam só com você.
+        {w("Cada secretária e cada profissional recebe um link próprio e entra com um código de 6 números. A secretária vê a agenda de todos, os pacientes, os leads e os funis. O profissional vê só a própria agenda e os pacientes dele. Vendas, Ecossistema e configurações ficam só com você.")}
       </p>
     </CardHeader>
   );

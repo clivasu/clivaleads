@@ -9,6 +9,7 @@ import { STAFF_COOKIE, isToken, readSession } from "./secret";
 // filtrado pela clínica do acesso. A pessoa não tem login no Supabase.
 
 import type { StaffRole } from "./portal-shared";
+import { asSegment, type Segment } from "@/lib/segment";
 export type { StaffRole, StaffPublic } from "./portal-shared";
 
 export interface StaffAccess {
@@ -62,6 +63,12 @@ export async function findAccess(token: string): Promise<{ access: StaffAccess; 
     org: { id: org.id as string, name: org.name as string, logo: (org.logo_url as string) ?? null },
     professionalName: ((pro.data as { name?: string } | null)?.name as string) ?? null,
   };
+}
+
+// Segmento da clínica (saúde ou beleza). Sem a coluna (0027), vale saúde.
+export async function orgSegment(orgId: string): Promise<Segment> {
+  const { data, error } = await createAdminClient().from("organizations").select("segment").eq("id", orgId).maybeSingle();
+  return error ? "saude" : asSegment((data as { segment?: string } | null)?.segment);
 }
 
 // Quantos acessos da equipe o plano libera: Inicial 1, Pro 3, Elite sem limite (null).

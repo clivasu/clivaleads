@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PLAN_COLOR } from "@/lib/sales/config";
 import { brl, kbrl, type Metrics, type Model } from "@/lib/sales/engine";
+import { useSegText } from "@/components/i18n/provider";
 
 function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -63,6 +64,7 @@ export function StackChart({ model, m, height = 260 }: { model: Model; m: Metric
 
 // Para onde vão as pacientes de cada funil: outro funil, plano ou ficam.
 export function Sankey({ model, m, height = 300 }: { model: Model; m: Metrics; height?: number }) {
+  const { w } = useSegText();
   const [ref, { w: W }] = useSize<HTMLDivElement>();
   const H = height, Lw = W < 520 ? 104 : 180, Rw = W < 520 ? 130 : 225, x0 = Lw, x1 = W - Rw, gap = 10, xm = (x0 + x1) / 2;
   const color = (k: string) => (k === "plan" ? PLAN_COLOR : k === "stay" ? "#94a3b8" : model.byId.get(k)?.color ?? "#94a3b8");
@@ -92,7 +94,7 @@ export function Sankey({ model, m, height = 300 }: { model: Model; m: Metrics; h
   return (
     <div ref={ref} style={{ height: H }} className="w-full">
       {W > 0 && (left.length ? (
-        <svg width={W} height={H} role="img" aria-label="Fluxo de pacientes entre funis">
+        <svg width={W} height={H} role="img" aria-label={w("Fluxo de pacientes entre funis")}>
           {paths}
           {left.map((n) => <g key={n.k}><rect x={x0 - 10} y={n.y} width={10} height={n.h} rx={3} fill={color(n.k)} /><text x={x0 - 16} y={n.y + n.h / 2 + 4} textAnchor="end" fontSize={13} fontWeight={600} fill="#0f172a">{(W < 520 ? short(n.k).slice(0, 9) : short(n.k))} {n.v}</text></g>)}
           {right.map((n) => <g key={n.k}><rect x={x1} y={n.y} width={10} height={n.h} rx={3} fill={color(n.k)} /><text x={x1 + 16} y={n.y + n.h / 2 + 4} fontSize={13} fontWeight={600} fill="#0f172a">{RL(n.k)} {n.v}</text></g>)}
