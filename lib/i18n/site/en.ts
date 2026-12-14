@@ -58,7 +58,7 @@ export const siteEn: SiteDict = {
     comparison: { title: "You see the difference |on your calendar|." },
     pricing: {
       title: "Choose the plan for |your clinic|.",
-      sub: "Calendar, patients and the Ecosystem come with every plan. Only the number of funnels and leads changes.",
+      sub: "Calendar, patients and the Ecosystem come with every plan. What changes is the number of funnels, leads and team logins.",
     },
     faq: { title: "Frequently asked |questions|." },
   },

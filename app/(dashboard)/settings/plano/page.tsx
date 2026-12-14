@@ -8,6 +8,7 @@ import { getAppDict, getLocale } from "@/lib/i18n/server";
 import { LOCALE_TAG, fmt } from "@/lib/i18n/config";
 import { formatMoney } from "@/lib/currency";
 import { PlanChange } from "@/components/billing/plan-change";
+import { luxFontVars } from "@/components/brand/lux-fonts";
 import { PortalButton } from "@/components/billing/portal-button";
 
 export const dynamic = "force-dynamic";
@@ -60,7 +61,7 @@ export default async function PlanoPage({ searchParams }: { searchParams: Promis
             </p>
             <PortalButton />
           </div>
-          <PlanChange currentPlan={current.plan?.key ?? null} currentPriceCents={current.priceCents} currency={current.currency} />
+          <div className={`${luxFontVars} font-tight text-ink`}><PlanChange currentPlan={current.plan?.key ?? null} currentPriceCents={current.priceCents} currency={current.currency} /></div>
         </>
       )}
     </div>

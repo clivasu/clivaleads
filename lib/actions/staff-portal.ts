@@ -7,7 +7,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { clientIp, rateLimit } from "@/lib/security/rate-limit";
 import { toTimestamp } from "@/lib/schedule-time";
 import { cleanAnamnesis, healthAlerts } from "@/lib/patients";
-import { DEMO_CODE, DEMO_TOKENS, findAccess, staffSession, teamPlanAllowed, type StaffCtx } from "@/lib/staff/context";
+import { DEMO_CODE, DEMO_TOKENS, findAccess, staffSeatOk, staffSession, type StaffCtx } from "@/lib/staff/context";
 import { LOCK_MS, MAX_ATTEMPTS, SESSION_TTL_MS, STAFF_COOKIE, cookiePath, isCode, isToken, issueSession, verifyCode } from "@/lib/staff/secret";
 
 // Ações da área da equipe. Cada uma valida a sessão do link de novo e só
@@ -52,7 +52,7 @@ export async function staffLogin(token: string, code: string): Promise<PortalRes
       .eq("id", access.id).eq("organization_id", access.orgId);
     return { ok: false, error: lock ? "Muitas tentativas erradas. O acesso ficou travado por 15 minutos." : `Código incorreto. Restam ${MAX_ATTEMPTS - fails} tentativas.` };
   }
-  if (!(await teamPlanAllowed(access.orgId))) return { ok: false, error: "O acesso da equipe está pausado. Fale com a clínica." };
+  if (!(await staffSeatOk(access.orgId, access.id))) return { ok: false, error: "O acesso da equipe está pausado. Fale com a clínica." };
   await db.from("staff_access").update({ failed_attempts: 0, locked_until: null, last_login_at: new Date().toISOString() }).eq("id", access.id).eq("organization_id", access.orgId);
   const v = issueSession(access.id, access.sessionVersion);
   if (!v) return { ok: false, error: "O servidor não está configurado para o acesso da equipe." };

@@ -8,11 +8,12 @@ import { ClivaLogo } from "@/components/brand/logo";
 import { Reveal } from "@/components/landing/motion";
 import { GlassMark, Title } from "@/components/landing/glass";
 import { cn } from "@/lib/utils";
-import { PLANS, planPrice } from "@/lib/plans";
-import { currencyForLocale, currencySymbol, formatAmount } from "@/lib/currency";
+import { PLANS } from "@/lib/plans";
+import { currencyForLocale } from "@/lib/currency";
+import { PlanCard } from "@/components/billing/plan-card";
+import { planCardText } from "@/lib/i18n/plan-cards";
 import { useVisitorCurrency } from "@/components/landing/use-currency";
 import { useSite } from "@/components/landing/site-i18n";
-import { fmt } from "@/lib/i18n/config";
 
 /* ============================ ANTES E DEPOIS ============================ */
 export function Comparison() {
@@ -51,59 +52,27 @@ export function Pricing() {
   const { lang, s } = useSite();
   const pr = s.pricing;
   const currency = useVisitorCurrency(currencyForLocale(lang));
-  const leadsLabel = (n: number) => (n >= 1000 ? fmt(pr.thousand, { n: n / 1000 }) : String(n));
-  const PLANOS = PLANS.map((p) => ({
-    ...p,
-    name: pr.names[p.key],
-    desc: pr.plans[p.key],
-    price: formatAmount(planPrice(p, currency), lang),
-    limits: [
-      [p.funnels === 1 ? pr.oneFunnel : fmt(pr.upToFunnels, { n: p.funnels }), true],
-      [fmt(pr.leads, { n: leadsLabel(p.leadsPerMonth) }), true],
-      [pr.webhook, p.webhook],
-      [pr.team, p.team],
-    ] as [string, boolean][],
-  }));
+  const pc = planCardText(lang);
   const COMUM = COMMON_ICONS.map((icon, i) => ({ icon, l: pr.common[i] }));
   return (
     <div>
-      <div className="mx-auto grid max-w-5xl gap-4 lg:grid-cols-3 lg:items-stretch">
-        {PLANOS.map((p, i) => (
-          <Reveal key={p.name} delay={i * 0.07} className="h-full">
-            <div className={cn("lx-rim relative flex h-full flex-col rounded-[2rem] p-6", p.highlight ? "lx-glass-mint" : "lx-glass")}>
-              <div className="flex items-center justify-between gap-2">
-                <p className="whitespace-nowrap text-xl tracking-[-0.03em] text-ink">Cliva {p.name}</p>
-                {p.highlight && <span className="lx-btn whitespace-nowrap rounded-full px-2.5 py-0.5 font-spec text-[10px] uppercase tracking-[0.1em]">{pr.mostChosen}</span>}
-              </div>
-              <p className="mt-2 text-sm text-ink-soft">{p.desc}</p>
-              <p className="mt-7 flex items-end gap-1">
-                <span className="pb-2 text-base text-ink-mute">{currencySymbol(currency, lang)}</span>
-                <span className="text-[3.2rem] font-light leading-none tracking-[-0.06em] text-ink">{p.price}</span>
-                <span className="pb-2 text-sm text-ink-mute">{pr.perMonth}</span>
-              </p>
-              <p className="mt-2 font-spec text-[11px] text-lagoon-700">{pr.trial}</p>
-              <div className="lx-hair my-6" />
-              <ul className="space-y-3 text-sm">
-                {p.limits.map(([l, on]) => (
-                  <li key={l} className={cn("flex items-center gap-2.5", on ? "text-ink" : "text-ink-mute line-through decoration-silver-300")}>
-                    {on ? <Check className="h-4 w-4 text-lagoon-600" /> : <Minus className="h-4 w-4" />} {l}
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-auto pt-8">
+      <div className="mx-auto grid max-w-6xl gap-5 pt-3 lg:grid-cols-3 lg:items-stretch">
+        {PLANS.map((p, i) => (
+          <Reveal key={p.key} delay={i * 0.07} className="h-full">
+            <PlanCard plan={p} text={pc} currency={currency} locale={lang}
+              footer={
                 <Link href={`/login?cadastro=1&plano=${p.key}`}
-                  className={cn("flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-medium", p.highlight ? "lx-btn" : "lx-btn-pearl")}>
-                  {pr.cta} <ArrowRight className="h-4 w-4" />
+                  className={cn("group flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-medium", p.key === "inicial" ? "lx-btn-pearl" : "lx-btn")}>
+                  {pr.cta} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                 </Link>
-              </div>
-            </div>
+              } />
           </Reveal>
         ))}
       </div>
       <Reveal delay={0.1}>
-        <div className="lx-glass-soft mt-6 rounded-[2rem] p-6">
+        <div className="lx-glass-soft mt-8 rounded-[2rem] p-6">
           <p className="text-center font-spec text-[11px] uppercase tracking-[0.16em] text-ink-mute">{pr.allInclude}</p>
-          <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
+          <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             {COMUM.map((c) => (
               <div key={c.l} className="flex flex-col items-center gap-2 text-center text-sm text-ink-soft">
                 <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/80 ring-1 ring-silver-200"><c.icon className="h-[18px] w-[18px] text-lagoon-600" /></span>{c.l}

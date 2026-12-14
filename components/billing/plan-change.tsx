@@ -2,11 +2,12 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, Check, Loader2, ShieldCheck, X } from "lucide-react";
+import { ArrowRight, Check, Loader2, ShieldCheck } from "lucide-react";
 import { PLANS, comparePlans, planPrice, type Plan, type PlanKey } from "@/lib/plans";
-import { formatAmount, currencySymbol, formatMoney, type Currency } from "@/lib/currency";
+import { formatMoney, type Currency } from "@/lib/currency";
 import { previewPlanChange, startPlanChange, type PlanChangePreview } from "@/lib/actions/billing";
-import { planLimits } from "@/components/billing/plan-limits";
+import { PlanCard } from "@/components/billing/plan-card";
+import { planCardText } from "@/lib/i18n/plan-cards";
 import { useI18n } from "@/components/i18n/provider";
 import { fmt } from "@/lib/i18n/config";
 import { cn } from "@/lib/utils";
@@ -22,43 +23,29 @@ export function PlanChange({ currentPlan, currentPriceCents, currency }: {
   const b = t.billing;
   const c = b.change;
   const [target, setTarget] = useState<Plan | null>(null);
+  const pc = planCardText(locale);
   const money = (cents: number, alwaysCents = false) => formatMoney(cents, currency, locale, alwaysCents);
 
   return (
     <>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-5 pt-3 lg:grid-cols-3 lg:items-stretch">
         {PLANS.map((p) => {
           const step = currentPlan ? comparePlans(currentPlan, p.key) : 1;
           const isCurrent = step === 0;
           const cents = isCurrent ? currentPriceCents : planPrice(p, currency);
           return (
-            <div key={p.key} className={cn("flex flex-col rounded-3xl border-2 bg-white p-6", isCurrent ? "border-emerald-500" : "border-slate-200")}>
-              <p className="font-display text-lg font-semibold text-slate-900">{b.names[p.key]}</p>
-              <p className="mt-1 text-xs text-slate-500">{b.descs[p.key]}</p>
-              <p className="mt-4 flex items-end gap-1">
-                <span className="pb-1 text-sm font-semibold text-slate-400">{currencySymbol(currency, locale)}</span>
-                <span className="font-display text-4xl font-semibold tracking-tight text-slate-900">{formatAmount(cents, locale)}</span>
-                <span className="pb-1 text-xs text-slate-500">{b.perMonth}</span>
-              </p>
-              <ul className="mb-6 mt-4 space-y-2 text-sm">
-                {planLimits(p, b).map(([l, ok]) => (
-                  <li key={l} className={cn("flex items-center gap-2", !ok && "text-slate-400")}>
-                    {ok ? <Check className="h-4 w-4 text-emerald-600" /> : <X className="h-4 w-4" />} {l}
-                  </li>
-                ))}
-              </ul>
-              {isCurrent ? (
-                <p className="mt-auto flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700">
+            <PlanCard key={p.key} plan={p} text={pc} currency={currency} locale={locale} priceCents={cents} current={isCurrent}
+              footer={isCurrent ? (
+                <p className={cn("flex items-center justify-center gap-1.5 rounded-full px-4 py-3 text-sm font-medium",
+                  p.key === "elite" ? "bg-white/10 text-mint-200" : "bg-mint-100 text-lagoon-700")}>
                   <Check className="h-4 w-4" /> {c.current}
                 </p>
               ) : (
                 <button type="button" onClick={() => setTarget(p)}
-                  className={cn("mt-auto rounded-xl px-4 py-2.5 text-sm font-semibold transition",
-                    step > 0 ? "bg-emerald-600 text-white hover:bg-emerald-700" : "border border-slate-200 text-slate-600 hover:bg-slate-50")}>
+                  className={cn("flex w-full items-center justify-center rounded-full py-3 text-sm font-medium", step > 0 ? "lx-btn" : "lx-btn-pearl")}>
                   {step > 0 ? c.upgrade : c.downgrade}
                 </button>
-              )}
-            </div>
+              )} />
           );
         })}
       </div>
