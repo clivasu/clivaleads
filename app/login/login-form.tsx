@@ -16,6 +16,7 @@ import { useI18n } from "@/components/i18n/provider";
 import { Lines, Rich } from "@/components/i18n/rich";
 import type { AppDict } from "@/lib/i18n/app";
 import { fmt } from "@/lib/i18n/config";
+import { SEGMENT_TEXT, type Segment } from "@/lib/segment";
 import "./auth.css";
 
 type Mode = "signin" | "signup";
@@ -89,7 +90,8 @@ function Field({
 }
 
 export function LoginForm() {
-  const { t: { auth: a } } = useI18n();
+  const { t: { auth: a }, locale } = useI18n();
+  const seg = SEGMENT_TEXT[locale];
   const router = useRouter();
   const [mode, setMode] = useState<Mode | null>(null); // null até ler a URL
   const [animating, setAnimating] = useState(false);
@@ -103,12 +105,14 @@ export function LoginForm() {
   const [resetSent, setResetSent] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [segment, setSegment] = useState<Segment>("saude");
 
   // Vindo da landing: abre em "Criar conta" e preenche o e-mail digitado no hero.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setMode(params.get("cadastro") ? "signup" : "signin");
     if (params.has("esqueci")) setForgot(true);
+    if (params.get("segmento") === "beleza") setSegment("beleza");
     if (params.get("link") === "expirado") setNotice("expired");
     try {
       const saved = sessionStorage.getItem("cliva_signup_email");
@@ -148,7 +152,7 @@ export function LoginForm() {
     const { error: authError } =
       mode === "signin"
         ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password, options: { data: { full_name: name.trim() } } });
+        : await supabase.auth.signUp({ email, password, options: { data: { full_name: name.trim(), segment } } });
     if (authError) {
       setLoading(false);
       setError(translateAuthError(authError.message, a.errors));
@@ -261,6 +265,17 @@ export function LoginForm() {
                     <form onSubmit={submit}>
                       <motion.h2 variants={signupItem}>{a.createAccount}</motion.h2>
                       <Field id="signup-name" label={a.yourName} value={name} onChange={setName} icon={<IconUser />} variants={signupItem} autoComplete="name" />
+                      <motion.div className="mb-5" variants={signupItem}>
+                        <span className="cl-auth-label-static">{seg.question}</span>
+                        <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label={seg.question}>
+                          {(["saude", "beleza"] as const).map((k) => (
+                            <button key={k} type="button" role="radio" aria-checked={segment === k} onClick={() => setSegment(k)}
+                              className={`rounded-xl border px-3 py-2 text-sm font-medium transition ${segment === k ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white text-slate-600 hover:border-emerald-200"}`}>
+                              {seg[k].label}
+                            </button>
+                          ))}
+                        </div>
+                      </motion.div>
                       <motion.div className="mb-6" variants={signupItem}>
                         <label htmlFor="signup-handle" className="cl-auth-label-static">{a.yourLink}</label>
                         <HandleInput id="signup-handle" variant="line" value={handle} onChange={setHandle} onStatus={setHandleStatus} optional />

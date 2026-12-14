@@ -10,6 +10,7 @@ import {
 } from "@/lib/patient-insights";
 import { buildWhatsappUrl } from "@/lib/whatsapp";
 import { PatientFilters } from "@/components/patients/patient-filters";
+import { asSegment, segText } from "@/lib/segment";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,8 @@ const SIT_LABEL = Object.fromEntries(SITUATIONS.map((s) => [s.key, s.label])) as
 
 export default async function PatientsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const org = await getCurrentOrg();
+  const segment = asSegment(org?.segment);
+  const w = (t: string) => segText(t, segment);
   if (!org) redirect("/login");
   const sp = await searchParams;
   const filters = parsePatientFilters(sp);
@@ -46,16 +49,16 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
     <div>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Pacientes</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{w("Pacientes")}</h1>
           <p className="text-sm text-slate-500">
             {filtered
-              ? <>{list.length.toLocaleString("pt-BR")} de {all.length.toLocaleString("pt-BR")} pacientes nesse filtro</>
-              : <>{all.length.toLocaleString("pt-BR")} paciente{all.length === 1 ? "" : "s"}</>}
+              ? <>{list.length.toLocaleString("pt-BR")} de {all.length.toLocaleString("pt-BR")} {w("pacientes")} nesse filtro</>
+              : <>{all.length.toLocaleString("pt-BR")} {w(all.length === 1 ? "paciente" : "pacientes")}</>}
             {" "}· ficha completa, anamnese e histórico de atendimentos.
           </p>
         </div>
         <Link href="/patients/new" className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600">
-          <Plus className="h-4 w-4" /> Novo paciente
+          <Plus className="h-4 w-4" /> {w("Novo paciente")}
         </Link>
       </header>
 
@@ -67,7 +70,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b text-left text-xs uppercase tracking-wide text-slate-400">
-              <th className="px-5 py-3 font-medium">Paciente</th>
+              <th className="px-5 py-3 font-medium">{w("Paciente")}</th>
               <th className="px-5 py-3 font-medium">Contato</th>
               <th className="px-5 py-3 font-medium">Atendimentos</th>
               <th className="px-5 py-3 font-medium">Último</th>
@@ -102,7 +105,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-600"
-                          title="Abre o WhatsApp com uma mensagem pronta para a situação do paciente"
+                          title={w("Abre o WhatsApp com uma mensagem pronta para a situação do paciente")}
                         >
                           <MessageCircle className="h-3.5 w-3.5" /> Chamar
                         </a>
@@ -142,7 +145,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
             })}
             {rows.length === 0 && (
               <tr><td colSpan={6} className="px-5 py-10 text-center text-slate-400">
-                {all.length === 0 ? "Nenhum paciente ainda. Eles entram ao agendar na Agenda ou pelo botão Novo paciente." : "Nenhum paciente nesse filtro."}
+                {w(all.length === 0 ? "Nenhum paciente ainda. Eles entram ao agendar na Agenda ou pelo botão Novo paciente." : "Nenhum paciente nesse filtro.")}
               </td></tr>
             )}
           </tbody>

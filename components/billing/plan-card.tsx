@@ -41,6 +41,9 @@ export function PlanCard({
     [plan.staff === null ? "∞" : String(plan.staff), text.staff[plan.staff === 1 ? 0 : 1]],
   ];
 
+  const proLine = plan.professionals === null ? text.pros[2]
+    : plan.professionals === 1 ? text.pros[0] : fmt(text.pros[1], { n: plan.professionals });
+
   const body = (
     <>
       {hi && (
@@ -97,7 +100,7 @@ export function PlanCard({
 
       {prev && <p className={cn("mb-3 text-xs font-medium", dark ? "text-white/70" : "text-ink-soft")}>{fmt(text.plus, { plan: text.names[prev] })}</p>}
       <ul className="space-y-3 text-sm">
-        {text.features[plan.key].map((f) => (
+        {[proLine, ...text.features[plan.key]].map((f) => (
           <li key={f} className={cn("flex items-start gap-2.5", dark ? "text-white/90" : "text-ink")}>
             <span className={cn("mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full",
               dark ? "bg-mint-400/20 text-mint-300" : "bg-mint-100 text-lagoon-600")}>

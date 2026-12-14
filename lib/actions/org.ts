@@ -75,3 +75,17 @@ export async function syncOrgNameFromOwner(name: string): Promise<{ ok: boolean 
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+// Tipo de negócio (0027): saúde ou beleza. Só dono ou admin (a RLS confere).
+export async function setOrgSegment(segment: string): Promise<{ ok: boolean; error?: "db" | "fail" }> {
+  if (segment !== "saude" && segment !== "beleza") return { ok: false, error: "fail" };
+  if (!isSupabaseConfigured) return { ok: false, error: "fail" };
+  const org = await getCurrentOrg();
+  if (!org) return { ok: false, error: "fail" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("organizations").update({ segment }).eq("id", org.id).select("id");
+  if (error) return { ok: false, error: error.code === "42703" || error.code === "PGRST204" ? "db" : "fail" };
+  if (!data?.length) return { ok: false, error: "fail" };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

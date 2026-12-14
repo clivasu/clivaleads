@@ -294,7 +294,7 @@ export async function createFlowFromTemplate(key: string): Promise<ActionResult>
       slug: `${slugifyBase(spec.specialty)}-${Math.random().toString(36).slice(2, 7)}`,
       procedure: spec.procedure,
       description: spec.description,
-      cover_image_url: `/templates/${spec.key}/cover.webp`,
+      cover_image_url: spec.cover === false ? null : `/templates/${spec.key}/cover.webp`,
       status: "draft",
       whatsapp_number: org.whatsapp_number ?? null,
       final_message: spec.final_message,

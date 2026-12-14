@@ -7,6 +7,8 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { getCurrentOrg } from "@/lib/data/org";
 import { toTimestamp } from "@/lib/schedule-time";
 import { initialsFrom } from "@/lib/demo-schedule";
+import { getBillingState } from "@/lib/data/billing";
+import { professionalLimit } from "@/lib/plans";
 
 // Agenda (0012). Tudo pelo cliente do usuário: a RLS garante que só membros
 // da clínica leem e alteram. Horários em Brasília (lib/schedule-time.ts).
@@ -15,6 +17,7 @@ export interface ScheduleResult {
   ok: boolean;
   error?: string;
   id?: string;
+  limit?: number; // profissionais que o plano libera (quando a agenda está cheia)
 }
 
 // z.guid() mantém a regra do Zod 3 (só o formato 8-4-4-4-12). z.uuid() e .uuid() recusam
@@ -51,6 +54,12 @@ export async function addProfessional(input: { id: string; name: string; avatarC
   if (!v.success) return { ok: false, error: "Nome inválido." };
   const c = await ctx();
   if (!c) return { ok: false, error: "Faça login." };
+  const limit = professionalLimit((await getBillingState(c.org.id)).plan);
+  if (limit !== null) {
+    const { count } = await c.supabase.from("schedule_professionals").select("id", { count: "exact", head: true })
+      .eq("organization_id", c.org.id).eq("active", true);
+    if ((count ?? 0) >= limit) return { ok: false, limit, error: `Seu plano inclui ${limit === 1 ? "1 profissional" : `${limit} profissionais`} na agenda.` };
+  }
   const { error } = await c.supabase.from("schedule_professionals").insert({
     id: v.data.id, organization_id: c.org.id, name: v.data.name, initials: initialsFrom(v.data.name), avatar_color: v.data.avatarColor ?? null,
   });
@@ -65,6 +74,18 @@ export async function removeProfessional(id: string): Promise<ScheduleResult> {
   const { data, error } = await c.supabase.from("schedule_professionals").update({ active: false }).eq("id", id).select("id");
   if (error) return { ok: false, error: friendly(error) };
   return data?.length ? done() : { ok: false, error: "Profissional não encontrado." };
+}
+
+export async function renameProfessional(id: string, newName: string): Promise<ScheduleResult> {
+  const v = z.object({ id: uuid, name }).safeParse({ id, name: newName });
+  if (!v.success) return { ok: false, error: "Nome inválido." };
+  const c = await ctx();
+  if (!c) return { ok: false, error: "Faça login." };
+  const { data, error } = await c.supabase.from("schedule_professionals")
+    .update({ name: v.data.name, initials: initialsFrom(v.data.name) })
+    .eq("id", v.data.id).eq("organization_id", c.org.id).select("id");
+  if (error) return { ok: false, error: friendly(error) };
+  return data?.length ? done(v.data.id) : { ok: false, error: "Profissional não encontrado." };
 }
 
 /* ------------------------------ procedimentos ----------------------------- */

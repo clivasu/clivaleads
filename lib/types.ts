@@ -397,6 +397,7 @@ export interface Organization {
   whatsapp_number: string | null;
   default_message: string | null;
   instagram: string | null;
+  segment?: string | null; // "saude" | "beleza" (0027); sem a coluna, saúde
 }
 
 export interface Flow {

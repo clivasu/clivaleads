@@ -12,6 +12,7 @@ import { isStripeConfigured } from "@/lib/stripe";
 import { I18nProvider } from "@/components/i18n/provider";
 import { getAppDict, getLocale } from "@/lib/i18n/server";
 import { fmt } from "@/lib/i18n/config";
+import { asSegment } from "@/lib/segment";
 
 export const dynamic = "force-dynamic";
 
@@ -27,14 +28,15 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [nav, locale, dict] = await Promise.all([getNavInfo(), getLocale(), getAppDict()]);
+  // Beleza: getAppDict já troca "paciente" por "cliente" nos textos.
+  const [nav, locale, dict, org] = await Promise.all([getNavInfo(), getLocale(), getAppDict(), getCurrentOrg()]);
+  const segment = asSegment(org?.segment);
   const s = dict.shell;
 
   // Cobrança: sem assinatura ativa (ou em teste), vai escolher um plano.
   // O admin geral nunca é bloqueado.
   let banner: { tone: "info" | "warn"; text: string } | null = null;
   if (isSupabaseConfigured && isStripeConfigured && !nav.isAdmin) {
-    const org = await getCurrentOrg();
     if (org) {
       const billing = await getBillingState(org.id);
       if (billing.enabled && !billing.hasAccess) redirect("/assinar");
@@ -48,7 +50,7 @@ export default async function DashboardLayout({
     }
   }
   return (
-    <I18nProvider locale={locale} dict={dict}>
+    <I18nProvider locale={locale} dict={dict} segment={segment}>
     <div className="relative flex min-h-screen bg-[#f3f5f7]">
       <Sidebar orgName={nav.orgName} userName={nav.userName} userRole={nav.userRole} isAdmin={nav.isAdmin} avatarUrl={nav.avatarUrl} orgLogo={nav.orgLogo} />
       <div className="flex min-w-0 flex-1 flex-col">

@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { createFlow, createFlowFromTemplate } from "@/lib/actions/flows";
-import { SPECIALTIES } from "@/lib/specialty-templates";
+import { SPECIALTIES, specialtiesFor } from "@/lib/specialty-templates";
+import { useSegText } from "@/components/i18n/provider";
 
 function slugify(v: string) {
   return v
@@ -22,6 +23,9 @@ function slugify(v: string) {
 
 export function NewFlowForm({ configured }: { configured: boolean }) {
   const router = useRouter();
+  const { segment } = useSegText();
+  const mine = specialtiesFor(segment);
+  const [showAll, setShowAll] = useState(false);
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState("");
   const [procedure, setProcedure] = useState("");
@@ -76,7 +80,7 @@ export function NewFlowForm({ configured }: { configured: boolean }) {
         <p className="text-sm text-slate-500">Funis completos por especialidade, com imagens, lógica de desinteresse e captura de WhatsApp. Você edita tudo no construtor.</p>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {SPECIALTIES.map((t) => (
+        {(showAll ? SPECIALTIES : mine).map((t) => (
           <button
             key={t.key}
             type="button"
@@ -86,8 +90,17 @@ export function NewFlowForm({ configured }: { configured: boolean }) {
             className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left transition-all hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md disabled:opacity-60"
           >
             <div className="relative h-24 overflow-hidden bg-slate-100">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/templates/${t.key}/cover.webp`} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+              {t.cover === false ? (
+                <div className="flex h-full w-full items-center justify-center text-3xl transition-transform duration-500 group-hover:scale-105"
+                  style={{ background: `linear-gradient(135deg, ${t.accent}, color-mix(in srgb, ${t.accent} 55%, #0b1220))` }}>
+                  <span aria-hidden="true">{t.emoji}</span>
+                </div>
+              ) : (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/templates/${t.key}/cover.webp`} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                </>
+              )}
               <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">{t.specialty}</span>
               {usingTpl === t.key && (
                 <div className="absolute inset-0 flex items-center justify-center bg-white/70"><Loader2 className="h-5 w-5 animate-spin text-emerald-600" /></div>
@@ -100,6 +113,11 @@ export function NewFlowForm({ configured }: { configured: boolean }) {
           </button>
         ))}
       </div>
+      {mine.length < SPECIALTIES.length && (
+        <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-3 text-sm font-medium text-emerald-700 hover:text-emerald-800">
+          {showAll ? (segment === "beleza" ? "Mostrar só os modelos de beleza" : "Mostrar só os modelos de saúde") : `Ver todos os ${SPECIALTIES.length} modelos`}
+        </button>
+      )}
       {tplError && <p className="mt-3 text-sm text-destructive">{tplError}</p>}
 
       <Card className="mx-auto mt-10 max-w-xl">
