@@ -239,6 +239,7 @@ export const siteEn: SiteDict = {
   },
   footer: {
     tagline: "Pre-screening, scheduling and sales for health and aesthetic clinics.",
+    beauty: "Cliva for beauty",
     product: "Product",
     account: "Account",
     contact: "Contact",

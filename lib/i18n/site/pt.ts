@@ -240,6 +240,7 @@ export const sitePt = {
   },
   footer: {
     tagline: "Pré-atendimento, agenda e vendas para clínicas de saúde e estética.",
+    beauty: "Cliva para beleza",
     product: "Produto",
     account: "Conta",
     contact: "Contato",
