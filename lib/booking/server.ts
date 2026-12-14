@@ -93,6 +93,9 @@ export function clampRange(from: string, days: number, settings: BookingSettings
 // Liga agendamento e lead: o lead vira "agendado" (o banco registra o evento
 // appointment_booked) sem rebaixar quem a clínica já marcou como convertido.
 export async function linkLead(db: Admin, orgId: string, leadId: string, appointmentId: string) {
+  // O token prova a posse do lead, não a clínica: um lead de outra clínica não é ligado.
+  const { data: lead } = await db.from("lead_sessions").select("id").eq("id", leadId).eq("organization_id", orgId).maybeSingle();
+  if (!lead) return;
   await db.from("schedule_appointments").update({ lead_session_id: leadId }).eq("id", appointmentId).eq("organization_id", orgId).is("lead_session_id", null);
   // Ficha do paciente aponta para o lead (respostas do funil na própria ficha).
   // Não depende do telefone estar escrito igual nos dois lugares.

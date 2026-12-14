@@ -176,3 +176,18 @@ Corrigido (0020 + deploy):
 - Painel e login não podem ser abertos dentro de outro site (X-Frame-Options/frame-ancestors). Cabeçalhos nosniff, Referrer-Policy, HSTS e Permissions-Policy em todo o site.
 
 Pendente (não é código): revogar os tokens expostos no chat, rate limit no firewall da Vercel (o limite atual é por instância), conferir no painel do Supabase a confirmação de e-mail e a proteção contra senhas vazadas.
+
+## Revisão de segurança de 2026-12-12 (partes criadas depois de outubro)
+
+Revisado por leitura do código e com os testes automáticos: agendamento online, fichas de paciente, área da equipe por link e código, Ecossistema, ponte e servidor do WhatsApp. Nada foi feito no banco de produção. E1 a E3 publicados junto com o Reviver por período.
+
+| # | Achado | Gravidade | Situação |
+|---|---|---|---|
+| E1 | Profissional da área da equipe conseguia abrir a ficha de qualquer paciente da clínica: bastava marcar um horário usando o id dela. | Média | Corrigido em `lib/actions/staff-portal.ts` (só reaproveita ficha de quem ele já atende) |
+| E2 | Agendamento online ligava ao horário um lead de outra clínica se o token do lead fosse válido. Não expunha dados, mas misturava registros. | Baixa | Corrigido em `lib/booking/server.ts` (`linkLead` confere a clínica) |
+| E3 | Página da área da equipe (`/equipe/<link>`) podia ser aberta dentro de outro site e não pedia para ficar fora do Google. | Baixa | Corrigido em `next.config.mjs` (sem iframe, `noindex`, sem cache) |
+| E4 | Servidor do WhatsApp entregava fotos e PDFs da biblioteca sem isolamento. | Baixa | Corrigido em `cliva-whatsapp/servidor/src/http.mjs` (CSP `sandbox`), fora deste repositório e ainda não publicado |
+
+Conferido e sem problema: funis públicos, agendamento online (só horários, sem nomes), login da equipe (código em scrypt, trava após 5 erros), ponte assinada com hora, passe do WhatsApp de 10 minutos, isolamento por clínica no servidor do WhatsApp, chaves fora do código, `npm audit` de produção com 0 falhas.
+
+Pendente (painel, não é código): `LEAD_TOKEN_SECRET`, `STAFF_SESSION_SECRET` e `CRON_SECRET` próprios na Vercel; rate limit no firewall da Vercel; proteção contra senhas vazadas e MFA no Supabase; MFA nas contas da Vercel, Supabase, GitHub, Stripe e OpenAI; backup do banco.

@@ -82,8 +82,9 @@ function ReplayRun({ model, board, hops, range, days, min, onMin, onRange, onRes
   onClose: () => void;
 }) {
   const { from, to } = range, period = to > from;
+  // Em ordem de dia e depois de hora: alguns eventos têm o dia do registro e a hora de outro momento.
   const evs = useMemo(
-    () => model.ev.filter((e) => e.d >= from && e.d <= to && e.t !== undefined && e.t <= model.now && describe(model, e)).sort((a, b) => a.t! - b.t!),
+    () => model.ev.filter((e) => e.d >= from && e.d <= to && e.t !== undefined && e.t <= model.now && describe(model, e)).sort((a, b) => a.d - b.d || a.t! - b.t!),
     [model, from, to],
   );
   // Linha do tempo "virtual": o dia i vai de i a i+1, e cada evento ganha a posição dele ali.
@@ -92,15 +93,20 @@ function ReplayRun({ model, board, hops, range, days, min, onMin, onRange, onRes
     for (const e of evs) {
       let g = segs[segs.length - 1];
       if (!g || g.d !== e.d) { g = { d: e.d, s: Math.floor((e.t! - BR) / HOUR) * HOUR + BR, e: 0 }; segs.push(g); }
-      g.e = Math.max(e.t! + 10 * 60000, g.s + HOUR);
+      g.s = Math.min(g.s, Math.floor((e.t! - BR) / HOUR) * HOUR + BR);
+      g.e = Math.max(g.e, e.t! + 10 * 60000, g.s + HOUR);
     }
     if (!segs.length) { const s = from * 86400000 + BR + 7 * HOUR; segs.push({ d: from, s, e: s + 11 * HOUR }); }
     let i = 0;
-    for (const e of evs) { while (segs[i].d !== e.d) i++; vts.push(i + (e.t! - segs[i].s) / (segs[i].e - segs[i].s)); }
+    for (const e of evs) {
+      while (i < segs.length - 1 && segs[i].d !== e.d) i++;
+      const g = segs[i];
+      vts.push(i + Math.min(1, Math.max(0, (e.t! - g.s) / (g.e - g.s))));
+    }
     return { segs, vts };
   }, [evs, from]);
   const V = segs.length;
-  const realAt = (v: number) => { const i = Math.min(V - 1, Math.floor(v)), g = segs[i]; return { d: g.d, t: g.s + Math.min(1, v - i) * (g.e - g.s) }; };
+  const realAt = (v: number) => { const i = Math.max(0, Math.min(V - 1, Math.floor(v || 0))), g = segs[i]; return { d: g.d, t: g.s + Math.min(1, v - i) * (g.e - g.s) }; };
 
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(true);
