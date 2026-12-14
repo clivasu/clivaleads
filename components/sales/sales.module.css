@@ -1,7 +1,7 @@
 /* Quadro do ecossistema de funis e Card ID (pulseira de identificação). */
 .board {
   --bg: #f3f5f7; --dot: #cdd5de; --card: #fff; --ink: #0f172a; --mute: #566473; --line: #e2e7ed; --soft: #f6f8fa;
-  --em: #10b981; --teal: #0d9488; --plan: #d97706; --yes: #059669; --no: #e11d48; --ora: #ea580c; --wa: #16a34a;
+  --em: #10b981; --teal: #0d9488; --plan: #d97706; --yes: #059669; --no: #e11d48; --ora: #ea580c; --wa: #16a34a; --ai: #7c3aed;
   --edge: #94a3b8; --hot: #c2410c; --sh: 0 1px 2px rgb(15 23 42 / 0.07), 0 12px 30px -16px rgb(15 23 42 / 0.3);
   --display: var(--font-poppins), var(--font-sans), sans-serif;
   position: relative; overflow: hidden; border-radius: 24px; border: 1px solid var(--line);
@@ -19,6 +19,7 @@
 .eLoop { stroke: var(--teal); stroke-width: 2; stroke-dasharray: 9 6; }
 .eBridge { stroke-width: 3; stroke-dasharray: 14 8; }
 .ePlan { stroke: var(--plan); stroke-width: 2.5; }
+.eAi { stroke: var(--ai); stroke-width: 2.5; stroke-dasharray: 10 6; }
 .elab rect { fill: var(--card); stroke: var(--line); }
 .elab text { font: 600 13px var(--font-sans), sans-serif; }
 
@@ -111,3 +112,29 @@
   .ping > :first-child { animation: none; }
   .tok { display: none; }
 }
+
+/* Quem vendeu (IA do WhatsApp x equipe) no card de procedimento */
+.by { display: flex; gap: 6px; margin-top: 4px; font-size: 12px; font-weight: 600; }
+.by span { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.byAi { background: color-mix(in srgb, var(--ai) 12%, transparent); color: #5b21b6; }
+.byEq { background: var(--soft); color: var(--mute); border: 1px solid var(--line); }
+
+/* Card da IA do WhatsApp (plano Elite) */
+.ai { width: 100%; height: 100%; background: var(--card); border: 1.5px solid color-mix(in srgb, var(--ai) 45%, transparent); border-radius: 24px; box-shadow: 0 0 0 8px color-mix(in srgb, var(--ai) 10%, transparent), var(--sh); overflow: hidden; display: flex; flex-direction: column; }
+.aih { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; background: linear-gradient(135deg, #ede9fe, #f5f3ff); }
+.aih i { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--ai); color: #fff; flex: none; }
+.aih b { display: block; font: 800 16px/1.2 var(--display); color: #2e1065; }
+.aih span { display: block; font-size: 12px; color: #5b21b6; }
+.aib { padding: 10px 16px 14px; display: grid; gap: 7px; flex: 1; }
+.aiv { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--mute); }
+.aiv strong { font: 800 18px var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.aiv.big strong { font-size: 24px; color: #5b21b6; }
+.ailive { display: flex; gap: 6px; padding: 0 16px 14px; }
+.ailive span { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; padding: 5px 8px; font-size: 12px; font-weight: 700; color: var(--mute); background: #f1f5f9; white-space: nowrap; }
+.ailive span i { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; flex: none; }
+.ailive span.on { color: #5b21b6; background: #ede9fe; }
+.ailive span.on i { background: var(--ai); animation: livePulse 1.6s ease-in-out infinite; }
+.here { display: inline-flex; align-items: center; gap: 5px; max-width: 150px; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700; color: #065f46; background: #d1fae5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.here i { width: 7px; height: 7px; border-radius: 50%; background: #059669; flex: none; animation: livePulse 1.6s ease-in-out infinite; }
+@keyframes livePulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent); } 50% { box-shadow: 0 0 0 5px transparent; } }
+@media (prefers-reduced-motion: reduce) { .ailive span.on i, .here i { animation: none; } }

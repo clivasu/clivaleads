@@ -52,6 +52,7 @@ export interface SalesAppt {
   patientName: string;
   procedure: string;
   at: string; // ISO do início
+  end?: string; // ISO do fim
   status: string;
   professionalId?: string | null;
   bookedBy?: string | null;  // quem marcou o horário (0022)
@@ -95,7 +96,7 @@ export interface FollowupLog {
   id: string;
   patientId: string | null;
   patientName: string;
-  rule: RuleKey;
+  rule: RuleKey | "ia"; // "ia": follow-up da IA do WhatsApp na conversa (0026)
   at: string; // ISO
   sellerId?: string | null; // quem enviou (0022)
 }
@@ -136,4 +137,31 @@ export interface SalesData {
   team?: SalesSeller[];
   pros?: SalesPro[];     // profissionais da Agenda
   goal?: SalesGoal | null;
+  ai?: SalesAi | null;   // IA do WhatsApp (plano Elite)
 }
+
+// IA do WhatsApp no ecossistema: só aparece para quem tem o WhatsApp com IA (Elite).
+export interface SalesAi {
+  on: boolean;
+  leads: string[]; // ISO de cada conversa nova que chegou pelo WhatsApp
+  help: string[];  // ISO de cada vez que a IA chamou a equipe
+  convs?: AiConv[]; // conversas da IA (0028), sem as mensagens
+}
+
+// Uma conversa da IA no WhatsApp. "open" = ainda conversando agora.
+export type AiOutcome = "open" | "closed" | "lost" | "team";
+export interface AiConv {
+  id: string;
+  patientId: string | null;
+  patientName: string;
+  channel: string | null;   // de onde veio: Instagram, Facebook, indicação...
+  funnelId: string | null;
+  kind: "full" | "single" | "bridge" | null; // funil completo, só a entrada, ponte para outro funil
+  outcome: AiOutcome;
+  deal: string | null;      // o que fechou
+  value: number;
+  start: string;            // ISO
+  end: string | null;       // ISO do fechamento (null enquanto conversa)
+  messages?: AiMsg[];       // só no exemplo; no banco vêm quando a conversa é aberta
+}
+export interface AiMsg { f: "ia" | "p"; t: string; x: string }

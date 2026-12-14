@@ -24,6 +24,10 @@ const first = (name: string, fallback: string) => name.trim().split(/\s+/)[0] ||
 
 interface Line { key: string; t: number; d: number; text: string; color: string; good?: boolean }
 interface Range { from: number; to: number }
+type Who = "all" | "ia" | "eq";
+const AI_COLOR = "#7c3aed";
+// Quem fez: IA do WhatsApp ou uma pessoa da equipe (o que não tem registro fica só em "Todos").
+const whoOf = (model: Model, e: Ev): Who | null => (!e.sl ? null : model.ai.ids.has(e.sl) ? "ia" : "eq");
 // Pedaço do dia com movimento: da hora cheia antes do 1º evento até 10 min depois do último.
 interface Seg { d: number; s: number; e: number }
 
@@ -32,14 +36,16 @@ function describe(model: Model, e: Ev, who0 = "Paciente"): string | null {
   const who = first(model.people.get(e.p)?.name ?? "", who0);
   const proc = (k: string) => (f ? stepOf(f, k as never)?.procedure : undefined) ?? f?.name ?? "";
   const seller = e.sl ? model.team.find((x) => x.id === e.sl)?.name : undefined;
-  const by = seller ? ` · ${seller.split(" ·")[0].split(" ")[0]}` : "";
+  const byAi = !!e.sl && model.ai.ids.has(e.sl);
+  const by = byAi ? " · pela IA" : seller ? ` · ${seller.split(" ·")[0].split(" ")[0]}` : "";
   switch (e.k) {
-    case "entry": return `${who} chegou para ${proc("entry")}${e.s ? ` · ${e.s}` : ""}`;
-    case "return": return `${who} voltou para ${proc("entry")}`;
-    case "direct": return `${who} fez ${proc(e.n)}`;
+    case "entry": return `${who} chegou para ${proc("entry")}${e.s ? ` · ${e.s}` : ""}${by}`;
+    case "return": return `${who} voltou para ${proc("entry")}${by}`;
+    case "direct": return `${who} fez ${proc(e.n)}${by}`;
     case "offer": return e.a ? `${who} aceitou ${proc(e.n)}${by}` : `${who} disse não para ${proc(e.n)}${by}`;
     case "bridge": return `${who} foi para ${model.byId.get(e.to ?? "")?.name.replace(/^Funil\s+/i, "") ?? "outro funil"}`;
-    case "fu": return `${seller ?? "Equipe"}: ${(RULE_META[e.n as keyof typeof RULE_META]?.name ?? "follow-up").toLowerCase()} para ${who}`;
+    case "deal": return `IA fechou com ${who}: ${e.r ?? proc("entry")}${e.v ? ` · ${brl(e.v)}` : ""}`;
+    case "fu": return e.n === "ia" ? `IA do WhatsApp: follow-up para ${who}` : `${seller ?? "Equipe"}: ${(RULE_META[e.n as keyof typeof RULE_META]?.name ?? "follow-up").toLowerCase()} para ${who}`;
     default: return null;
   }
 }
@@ -53,7 +59,7 @@ export function Replay({ model, board, hops, onClose }: {
   // Dias com movimento (até 6, do mais recente para trás).
   const days = useMemo(() => {
     const n = new Map<number, number>();
-    for (const e of model.ev) if (e.t !== undefined && e.t <= model.now && e.d > model.today - 21 && describe(model, e)) n.set(e.d, (n.get(e.d) ?? 0) + 1);
+    for (const e of [...model.ev, ...model.ai.deals]) if (e.t !== undefined && e.t <= model.now && e.d > model.today - 21 && describe(model, e)) n.set(e.d, (n.get(e.d) ?? 0) + 1);
     return [...n.entries()].sort((a, b) => b[0] - a[0]).slice(0, 6);
   }, [model]);
   // Hoje, se já tem movimento; senão o último dia com movimento.
@@ -62,20 +68,23 @@ export function Replay({ model, board, hops, onClose }: {
     return { from: d, to: d };
   });
   const [run, setRun] = useState(0);
+  const [who, setWho] = useState<Who>("all");
   // recolhido: vira uma pílula pequena e o dia continua passando no quadro
   const [min, setMin] = useState(false);
   return (
-    <ReplayRun key={`${range.from}:${range.to}:${run}`} model={model} board={board} hops={hops} range={range} days={days} min={min} onMin={setMin}
+    <ReplayRun key={`${range.from}:${range.to}:${run}:${who}`} model={model} board={board} hops={hops} range={range} days={days} who={who} onWho={setWho} min={min} onMin={setMin}
       onRange={setRange} onRestart={() => setRun((r) => r + 1)} onClose={onClose} />
   );
 }
 
-function ReplayRun({ model, board, hops, range, days, min, onMin, onRange, onRestart, onClose }: {
+function ReplayRun({ model, board, hops, range, days, who, onWho, min, onMin, onRange, onRestart, onClose }: {
   model: Model;
   board: React.RefObject<BoardHandle | null>;
   hops: (e: Ev) => Hop[];
   range: Range;
   days: [number, number][];
+  who: Who;
+  onWho: (w: Who) => void;
   min: boolean;
   onMin: (v: boolean) => void;
   onRange: (r: Range) => void;
@@ -86,8 +95,8 @@ function ReplayRun({ model, board, hops, range, days, min, onMin, onRange, onRes
   const { from, to } = range, period = to > from;
   // Em ordem de dia e depois de hora: alguns eventos têm o dia do registro e a hora de outro momento.
   const evs = useMemo(
-    () => model.ev.filter((e) => e.d >= from && e.d <= to && e.t !== undefined && e.t <= model.now && describe(model, e)).sort((a, b) => a.d - b.d || a.t! - b.t!),
-    [model, from, to],
+    () => [...model.ev, ...model.ai.deals].filter((e) => e.d >= from && e.d <= to && e.t !== undefined && e.t <= model.now && (who === "all" || whoOf(model, e) === who) && describe(model, e)).sort((a, b) => a.d - b.d || a.t! - b.t!),
+    [model, from, to, who],
   );
   // Linha do tempo "virtual": o dia i vai de i a i+1, e cada evento ganha a posição dele ali.
   const { segs, vts } = useMemo(() => {
@@ -132,14 +141,14 @@ function ReplayRun({ model, board, hops, range, days, min, onMin, onRange, onRes
       // no máximo 3 bolinhas por quadro: o resto sai nos quadros seguintes
       while (idx.current < evs.length && vts[idx.current] <= c && fired < 3) {
         const e = evs[idx.current++];
-        const color = model.byId.get(e.f)?.color ?? "#0d9488";
+        const color = whoOf(model, e) === "ia" ? AI_COLOR : model.byId.get(e.f)?.color ?? "#0d9488";
         const h = hops(e);
         if (h.length) { board.current?.animate(h, model.people.get(e.p)?.name ?? "", color); fired++; }
         if (e.k === "entry") add.ent++;
         if ((e.k === "offer" && e.a) || e.k === "direct") add.acc++;
-        add.rev += e.v || 0;
+        if (e.k !== "deal") add.rev += e.v || 0; // o fechamento da IA já entra pela agenda e pelas ofertas
         const text = describe(model, e, w("Paciente"));
-        if (text) fresh.push({ key: String(idx.current), t: e.t!, d: e.d, text, color, good: (e.k === "offer" && e.a) || e.k === "direct" || e.k === "entry" });
+        if (text) fresh.push({ key: String(idx.current), t: e.t!, d: e.d, text, color, good: (e.k === "offer" && e.a) || e.k === "direct" || e.k === "entry" || e.k === "deal" });
       }
       setClock(c);
       if (fresh.length) {
@@ -282,6 +291,14 @@ function ReplayRun({ model, board, hops, range, days, min, onMin, onRange, onRes
             <button type="button" onClick={() => setPicking(false)} className="h-8 rounded-lg px-3 text-sm text-slate-600 hover:bg-slate-100">Cancelar</button>
           </div>
         </form>
+      )}
+      {model.ai.on && (
+        <div className="mt-2 flex rounded-xl bg-slate-100 p-0.5" role="group" aria-label="Quem fez">
+          {([["all", "Tudo"], ["ia", "Só a IA"], ["eq", "Só a equipe"]] as [Who, string][]).map(([k, label]) => (
+            <button key={k} type="button" aria-pressed={who === k} onClick={() => onWho(k)}
+              className={`flex-1 rounded-lg py-1 text-xs font-semibold ${who === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>{label}</button>
+          ))}
+        </div>
       )}
     </div>
   );

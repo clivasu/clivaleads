@@ -1,6 +1,6 @@
 import { DEFAULT_PLAN, FUNNEL_TEMPLATES, defaultRules } from "./config";
 import { DAY, buildModel, dayOf, metrics, monthOf, monthStart, ymdOf } from "./engine";
-import type { FollowupLog, PlanMember, SalesAppt, SalesData, SalesFunnel, SalesOffer, SalesPatient, SalesPro, SalesSeller } from "./types";
+import type { AiConv, AiMsg, FollowupLog, PlanMember, SalesAppt, SalesData, SalesFunnel, SalesOffer, SalesPatient, SalesPro, SalesSeller } from "./types";
 
 // Um ano de uma clínica de estética fictícia, no mesmo formato do banco:
 // agenda, ofertas marcadas, assinantes do plano e envios de follow-up.
@@ -58,7 +58,8 @@ export function demoSalesData(nowIso = new Date().toISOString()): SalesData {
     const h = 8 + ri(0, 9) + (rnd() < 0.5 ? 0.5 : 0), t = at(d, h);
     const r = rnd2(), bookedBy = r < 0.52 ? ia : r < 0.95 ? human() : null;
     const a: SalesAppt = {
-      id: id("ag"), patientId: p.id, patientName: p.name, procedure: proc, at: t, status: Date.parse(t) <= now ? "done" : "confirmed",
+      id: id("ag"), patientId: p.id, patientName: p.name, procedure: proc, at: t, end: new Date(Date.parse(t) + 3600000).toISOString(),
+      status: Date.parse(t) + 3600000 <= now ? "done" : Date.parse(t) <= now ? "in_progress" : "confirmed",
       professionalId: pro ?? null, bookedBy, createdAt: new Date(Date.parse(t) - (1 + Math.floor(rnd2() * 9)) * DAY).toISOString(),
     };
     appts.push(a); return a;
@@ -140,8 +141,28 @@ export function demoSalesData(nowIso = new Date().toISOString()): SalesData {
     appts.push({ id: id("ag"), patientId: p.id, patientName: p.name, procedure: F.pele.steps[0].procedure, at: at(today - i, 9 + i), status: "cancelled" });
   }
 
+  // IA do WhatsApp (Elite): conversas novas, avisos à equipe e follow-ups da IA.
+  // Só a segunda sequência, para não mexer nos números da clínica.
+  const ai: NonNullable<SalesData["ai"]> = { on: true, leads: [] as string[], help: [] as string[] };
+  for (let d = start; d <= today; d++) {
+    const n = 2 + Math.floor(rnd2() * 5);
+    for (let i = 0; i < n; i++) {
+      const t = at(d, 7 + Math.floor(rnd2() * 12)); // até 18h59; o follow-up sai até 3h depois
+      if (Date.parse(t) > now) continue;
+      ai.leads.push(t);
+      if (rnd2() < 0.12) ai.help.push(new Date(Date.parse(t) + 600000).toISOString());
+      if (rnd2() < 0.35 && patients.length) {
+        const p = patients[Math.floor(rnd2() * patients.length)];
+        const ft = new Date(Date.parse(t) + 3 * 3600000).toISOString();
+        if (Date.parse(ft) <= now) followups.push({ id: id("fu"), patientId: p.id, patientName: p.name, rule: "ia", at: ft, sellerId: ia });
+      }
+    }
+  }
+  followups.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  ai.convs = demoConvs(now, today, funnels, patients, appts, at);
+
   const data: SalesData = {
-    available: true, demo: true, canEdit: true, orgName: "Clínica Demo", now: nowIso,
+    available: true, demo: true, canEdit: true, orgName: "Clínica Demo", now: nowIso, ai,
     funnels, offers, appts, patients, members, followups,
     plan: { ...DEFAULT_PLAN }, rules: defaultRules(),
     procedures: [...new Set(funnels.flatMap((f) => f.steps.map((s) => s.procedure)))],
@@ -153,3 +174,93 @@ export function demoSalesData(nowIso = new Date().toISOString()): SalesData {
   return data;
 }
 
+
+// Conversas da Lia no WhatsApp nos últimos 30 dias (3 a 8 vendas por dia, hoje é
+// o recorde) e duas acontecendo agora. Sequência própria: não mexe na clínica.
+function demoConvs(now: number, today: number, funnels: SalesFunnel[], patients: SalesPatient[], appts: SalesAppt[], at: (d: number, h: number) => string): AiConv[] {
+  let sd = 1412;
+  const r = () => (sd = (sd * 48271) % 2147483647) / 2147483647;
+  const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
+  const brl = (v: number) => `R$ ${v.toLocaleString("pt-BR")}`;
+  const hm = (iso: string) => new Date(Date.parse(iso) - 3 * 3600000).toISOString().slice(11, 16);
+  const ddm = (iso: string) => new Date(Date.parse(iso) - 3 * 3600000).toISOString().slice(8, 10) + "/" + new Date(Date.parse(iso) - 3 * 3600000).toISOString().slice(5, 7);
+  const byDay = new Map<number, SalesAppt[]>();
+  for (const a of appts) if (a.patientId && a.status !== "cancelled") { const d = dayOf(a.at); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d)!.push(a); }
+  const fOf = (proc: string) => funnels.find((f) => f.steps.some((s) => s.procedure === proc)) ?? funnels[0];
+  const out: AiConv[] = [];
+  let seq = 0;
+  const conv = (c: Omit<AiConv, "id">) => out.push({ ...c, id: `demo-conv-${++seq}` });
+  const chat = (t0: number, lines: [AiMsg["f"], string][]) => {
+    let t = t0;
+    return lines.map(([f, x]) => { t += (f === "ia" ? 40 : 90 + Math.floor(r() * 240)) * 1000; return { f, t: new Date(t).toISOString(), x }; });
+  };
+  for (let d = today - 30; d <= today; d++) {
+    const n = d === today ? 8 : 3 + Math.floor(r() * 5);
+    const pool = (byDay.get(d + 1) ?? []).concat(byDay.get(d + 2) ?? [], byDay.get(d + 3) ?? []);
+    for (let i = 0; i < n; i++) {
+      const lastH = d === today ? Math.max(1, (now - Date.parse(at(d, 0))) / 3600000 - 1) : 19.5;
+      const h = Math.min(7.5 + r() * 12, lastH - 0.4);
+      const s0 = Date.parse(at(d, h));
+      const kind = i < Math.min(3, n - 1) ? "full" : i === Math.min(3, n - 1) ? "bridge" : "single";
+      const a = pool.length ? pool.splice(Math.floor(r() * pool.length), 1)[0] : null;
+      const p = a ? patients.find((x) => x.id === a.patientId) : pick(patients);
+      if (!p) continue;
+      const nome = p.name.split(" ")[0];
+      const f = a ? fOf(a.procedure) : pick(funnels);
+      const e = f.steps[0], up = f.steps[1], ds = f.steps[2];
+      const pkg = kind === "full" ? (r() < 0.6 ? up : ds) : e;
+      const quando = a ? `${ddm(a.at)} às ${hm(a.at)}` : "amanhã às 9h";
+      const lines: [AiMsg["f"], string][] = kind === "full" ? [
+        ["ia", `Oi, ${nome}! Aqui é a Lia, da clínica. Passando para saber como você ficou depois do atendimento com a gente.`],
+        ["p", "Oi! Gostei muito, fui super bem atendida"],
+        ["ia", `Que bom! O próximo passo que a doutora indicou para você é: ${pkg.procedure}. Ele dá continuidade ao resultado, para você não perder o que já conquistou.`],
+        ["p", "Quanto fica?"],
+        ["ia", `Fica ${brl(pkg.price)}, em até 3x sem juros no cartão.`],
+        ["p", "Achei meio salgado"],
+        ["ia", `Entendo. Dividido no tempo do tratamento sai menos que um almoço por semana, e você já viu o resultado na primeira sessão.`],
+        ["ia", `E aí, vamos fechar? Tenho ${quando} ou no dia seguinte no mesmo horário.`],
+        ["p", "Pode ser o primeiro"],
+        ["ia", `Fechado, ${nome}! Está confirmado: ${pkg.procedure}, ${quando}. Te mando um lembrete na véspera.`],
+      ] : kind === "bridge" ? [
+        ["p", `Oi, vocês também fazem ${e.procedure}?`],
+        ["ia", `Oi, ${nome}! Fazemos sim, com a equipe de ${f.name.replace("Funil ", "").toLowerCase()}. Como você já é nossa paciente, fica tudo no mesmo cadastro.`],
+        ["p", "Qual o valor?"],
+        ["ia", `${brl(e.price)}, e dá para dividir em 3x sem juros. Tenho ${quando}. Quer que eu reserve?`],
+        ["p", "Quero sim"],
+        ["ia", `Pronto, ${nome}! ${e.procedure} confirmado para ${quando}.`],
+      ] : [
+        ["p", "Oi, vi o anúncio de vocês. Como funciona?"],
+        ["ia", `Oi! Aqui é a Lia, da clínica. O primeiro passo é: ${e.procedure}, com ${e.minutes} minutos e um plano feito para você. Qual é o seu nome?`],
+        ["p", `${nome}`],
+        ["ia", `Prazer, ${nome}! O valor é ${brl(e.price)}, em até 3x sem juros. Tenho ${quando}. Posso reservar?`],
+        ["p", "Pode"],
+        ["ia", `Confirmado, ${nome}! ${e.procedure}, ${quando}. Me manda sua data de nascimento para eu completar a ficha?`],
+      ];
+      const messages = chat(s0, lines);
+      const end = messages[messages.length - 1].t;
+      conv({ patientId: p.id, patientName: p.name, channel: kind === "bridge" ? "Ponte" : "WhatsApp", funnelId: f.id, kind, outcome: "closed",
+        deal: kind === "full" ? `${pkg.procedure} · ${brl(pkg.price)}` : `${e.procedure} · ${quando}`, value: pkg.price, start: new Date(s0).toISOString(), end, messages });
+    }
+    // quem não fechou: vai pensar ou chamou a equipe
+    for (let i = 0, m = 4 + Math.floor(r() * 5); i < m; i++) {
+      const s0 = Date.parse(at(d, 7 + r() * 14));
+      if (s0 > now - 1800000) continue;
+      const team = r() < 0.15, f = pick(funnels);
+      const name = `${pick(["Aline", "Bruna", "Carla", "Denise", "Elaine", "Flávia", "Gisele", "Helena"])} ${pick(["M.", "S.", "R.", "T."])}`;
+      const messages = chat(s0, team
+        ? [["p", "Oi, posso fazer estando grávida?"], ["ia", "Oi! Essa pergunta precisa da doutora. Já chamei a equipe e alguém te responde aqui mesmo."]]
+        : [["p", `Quanto custa ${f.steps[0].procedure}?`], ["ia", `Oi! Fica ${brl(f.steps[0].price)}, em até 3x sem juros. Quer que eu veja um horário?`], ["p", "Vou pensar e te falo"], ["ia", "Claro! Fico por aqui. Amanhã te mando os horários livres."]]);
+      conv({ patientId: null, patientName: name, channel: "WhatsApp", funnelId: f.id, kind: null, outcome: team ? "team" : "lost", deal: null, value: 0,
+        start: new Date(s0).toISOString(), end: messages[messages.length - 1].t, messages });
+    }
+  }
+  // agora: duas conversas abertas (a Lia está digitando)
+  for (const [mins, nm] of [[6, "Renata P."], [2, "Juliana C."]] as const) {
+    const f = pick(funnels), s0 = now - mins * 60000;
+    conv({ patientId: null, patientName: nm, channel: "WhatsApp", funnelId: f.id, kind: null, outcome: "open", deal: null, value: 0,
+      start: new Date(s0).toISOString(), end: new Date(now + 15 * 60000).toISOString(),
+      messages: [{ f: "p", t: new Date(s0).toISOString(), x: `Oi! Queria saber sobre ${f.steps[0].procedure}` },
+        { f: "ia", t: new Date(s0 + 40000).toISOString(), x: `Oi! Aqui é a Lia, da clínica. Qual é o seu nome?` }] });
+  }
+  return out.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+}

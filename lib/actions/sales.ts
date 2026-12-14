@@ -7,7 +7,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { getCurrentOrg } from "@/lib/data/org";
 import { mapOffer } from "@/lib/data/sales";
 import { ALL_TEMPLATES, DEFAULT_PLAN, bridgePlan } from "@/lib/sales/config";
-import type { SalesOffer } from "@/lib/sales/types";
+import type { AiMsg, SalesOffer } from "@/lib/sales/types";
 import { brToday } from "@/lib/dashboard-period";
 
 // Ecossistema de funis (0021). Tudo pelo cliente do usuário: a RLS garante
@@ -321,4 +321,21 @@ export async function saveGoal(input: { target: number; month: string } | null):
 function teamError(e: { code?: string; message: string }) {
   if (e.code === "42P01" || e.code === "PGRST205") return "A equipe de vendas ainda não foi ativada no banco (migration 0022).";
   return friendly(e);
+}
+
+// Conversa da IA do WhatsApp (0028), aberta no Ecossistema. Só o que já aconteceu:
+// numa conversa em andamento, as mensagens que ainda não chegaram ficam de fora.
+export async function getAiConversation(id: string): Promise<SalesResult<AiMsg[]>> {
+  const c = await ctx();
+  if (!c) return { ok: false, error: "Faça login." };
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Conversa não encontrada." };
+  const { data, error } = await c.supabase.from("ai_conversations").select("messages")
+    .eq("organization_id", c.org.id).eq("id", id).maybeSingle();
+  if (error || !data) return { ok: false, error: "Conversa não encontrada." };
+  const now = Date.now();
+  const raw = Array.isArray(data.messages) ? (data.messages as Record<string, unknown>[]) : [];
+  const msgs: AiMsg[] = raw
+    .filter((m) => typeof m.x === "string" && typeof m.t === "string" && Date.parse(m.t as string) <= now)
+    .map((m) => ({ f: m.f === "ia" ? "ia" : "p", t: m.t as string, x: (m.x as string).slice(0, 2000) }));
+  return { ok: true, data: msgs };
 }

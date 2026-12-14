@@ -4,18 +4,20 @@ import type { OfferKind, RuleKey } from "@/lib/sales/types";
 
 // Posição dos cards no quadro e o desenho das linhas entre eles.
 
-export type NodeType = "src" | "score" | "ficha" | "reason" | "tag" | "wait" | "cap" | "ret" | "bridge" | "plan";
+export type NodeType = "src" | "score" | "ficha" | "reason" | "tag" | "wait" | "cap" | "ret" | "bridge" | "plan" | "ai";
 export interface BoardNode {
   id: string; t: NodeType; f?: string; step?: "entry" | OfferKind; rule?: RuleKey; s?: string; to?: string;
   x: number; y: number; w: number; h: number;
 }
-export type EdgeKind = "flow" | "yes" | "no" | "reheat" | "loop" | "bridge0" | "bridge" | "plan";
-export interface BoardEdge { from: string; to: string; k: EdgeKind; lab?: string; fp?: Side; tp?: Side; bus?: "bridge" | "plan" }
+export type EdgeKind = "flow" | "yes" | "no" | "reheat" | "loop" | "bridge0" | "bridge" | "plan" | "ai";
+export interface BoardEdge { from: string; to: string; k: EdgeKind; lab?: string; fp?: Side; tp?: Side; bus?: "bridge" | "plan" | "ai" }
 type Side = "r" | "l" | "t" | "b";
 export interface XY { x: number; y: number }
 export interface Geom { d: string; pts: XY[]; cum: number[]; len: number }
 
 export const LANE_H = 600, LANE_GAP = 80, LANE_X = -60, LANE_W = 2050;
+export const FICHA_H = 204; // card de procedimento (com a linha "IA x Equipe")
+const AI_X = -640, AI_BUS = -300; // card da IA à esquerda das faixas e a linha que desce até cada funil
 export const laneY = (i: number) => i * (LANE_H + LANE_GAP);
 
 export function layout(model: Model): { nodes: BoardNode[]; edges: BoardEdge[]; bounds: { x: number; y: number; w: number; h: number } } {
@@ -27,8 +29,8 @@ export function layout(model: Model): { nodes: BoardNode[]; edges: BoardEdge[]; 
     const srcs = model.topSources.get(f.id) ?? [];
     srcs.forEach((s, j) => nodes.push({ id: `${c}:src:${s}`, t: "src", f: c, s, x: 0, y: y + 130 + j * 96, w: 64, h: 64 }));
     nodes.push({ id: `${c}:score`, t: "score", f: c, x: 500, y: y + 22, w: 470, h: 124 });
-    nodes.push({ id: `${c}:entry`, t: "ficha", f: c, step: "entry", x: 170, y: y + 210, w: 240, h: 184 });
-    kinds.forEach((k, j) => nodes.push({ id: `${c}:${k}`, t: "ficha", f: c, step: k, x: 500 + 330 * j, y: y + 210, w: 240, h: 184 }));
+    nodes.push({ id: `${c}:entry`, t: "ficha", f: c, step: "entry", x: 170, y: y + 210, w: 240, h: FICHA_H });
+    kinds.forEach((k, j) => nodes.push({ id: `${c}:${k}`, t: "ficha", f: c, step: k, x: 500 + 330 * j, y: y + 210, w: 240, h: FICHA_H }));
     const rx = 500 + 330 * kinds.length;
     nodes.push({ id: `${c}:reason`, t: "reason", f: c, x: rx, y: y + 210, w: 220, h: 184 });
     nodes.push({ id: `${c}:tag`, t: "tag", f: c, x: rx + 280, y: y + 280, w: 160, h: 44 });
@@ -57,10 +59,14 @@ export function layout(model: Model): { nodes: BoardNode[]; edges: BoardEdge[]; 
       edges.push({ from: `${c}:bridge`, to: `${to}:entry`, k: "bridge", bus: "bridge", lab: "bridge" });
     }
     if (model.plan.enabled) edges.push({ from: `${c}:ret`, to: "plan", k: "plan", bus: "plan", lab: "plan" });
+    // IA do WhatsApp (Elite): uma seta até a porta de entrada de cada funil.
+    if (model.ai.on) edges.push({ from: "ai", to: `${c}:entry`, k: "ai", bus: "ai", lab: "ai" });
   });
   const totalH = lanes ? laneY(lanes - 1) + LANE_H : 600;
   if (model.plan.enabled && lanes) nodes.push({ id: "plan", t: "plan", x: 2270, y: Math.max(40, totalH / 2 - 110), w: 220, h: 220 });
-  return { nodes, edges, bounds: { x: -280, y: -150, w: 2820, h: totalH + 300 } };
+  if (model.ai.on && lanes) nodes.push({ id: "ai", t: "ai", x: AI_X, y: Math.max(20, Math.min(totalH / 2, 2 * (LANE_H + LANE_GAP)) - 150), w: 260, h: 300 });
+  const x0 = model.ai.on && lanes ? AI_X - 40 : -280;
+  return { nodes, edges, bounds: { x: x0, y: -150, w: 2540 - x0, h: totalH + 300 } };
 }
 
 const DIR: Record<Side, [number, number]> = { r: [1, 0], l: [-1, 0], t: [0, -1], b: [0, 1] };
@@ -85,6 +91,11 @@ function mkG(pts: XY[], d: string): Geom {
 
 // Linhas longas (ponte entre faixas e ida ao plano) correm por fora, em ângulo reto.
 function busPts(e: BoardEdge, a: BoardNode, b: BoardNode, laneOf: (f?: string) => number): XY[] {
+  if (e.bus === "ai") {
+    // sai da direita do card da IA, desce pelo corredor e entra no card de entrada por cima das origens
+    const sy = a.y + a.h / 2, ty = b.y - 100, xb = AI_BUS - 6 * laneOf(b.f);
+    return [{ x: a.x + a.w, y: sy }, { x: xb, y: sy }, { x: xb, y: ty }, { x: b.x + 40, y: ty }, { x: b.x + 40, y: b.y }];
+  }
   const si = laneOf(a.f);
   if (e.bus === "plan") {
     const s = { x: a.x + a.w / 2, y: a.y + a.h }, y1 = laneY(si) + LANE_H - 14, xT = 2150 + 24 * si, ty = b.y + b.h / 2;
