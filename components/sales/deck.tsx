@@ -6,6 +6,7 @@ import { PLAN_COLOR, REASON_TIPS } from "@/lib/sales/config";
 import { MONTHS, actionText, actions, brl, delta, metrics, monthOf, monthStart, num, pct, singleMessage, stepOf, vs, type Model } from "@/lib/sales/engine";
 import { Legend, StackChart } from "./charts";
 import { Bar, Ladder, PersonRow, Pill, ReasonRow } from "./dashboard";
+import { useSegText } from "@/components/i18n/provider";
 
 interface MonthOpt { mi: number; from: number; to: number; lab: string; long: string }
 
@@ -46,6 +47,7 @@ function Kpis({ items }: { items: [string, string, number | null][] }) {
 }
 
 export function Deck({ model, orgName, demo }: { model: Model; orgName: string; demo: boolean }) {
+  const { w } = useSegText();
   const opts = useMemo(() => monthOptions(model), [model]);
   const [mi, setMi] = useState(() => (opts[opts.length - 2] ?? opts[opts.length - 1])?.mi ?? monthOf(model.today));
   const [i, setI] = useState(0);
@@ -63,12 +65,12 @@ export function Deck({ model, orgName, demo }: { model: Model; orgName: string; 
   for (const { f, F } of Fs) for (const s of F.steps) if (s.n >= 3 && (!ws || s.r < ws.r)) ws = { proc: stepOf(f, s.kind)?.procedure ?? "", r: s.r };
   const rs = Object.entries(m.reasons).sort((a, b) => b[1] - a[1]), nos = rs.reduce((a, x) => a + x[1], 0), mxr = rs[0]?.[1] ?? 1;
   const dR = pv ? delta(m.rev, pv.rev) : null;
-  const acts = actions(model, m);
+  const acts = actions(model, m).map((a) => a.map((x) => (typeof x === "string" ? w(x) : { b: w(x.b) })));
 
   const slides = [
     <Slide key="c" cover kick={<span className="flex items-center gap-3"><Logo />{orgName} · Funil comercial Cliva</span>} title={`Resultado de ${mo.long}`}>
       <div className="grid gap-4 sm:grid-cols-3">
-        {([["Faturamento", brl(m.rev)], ["Lucro", brl(m.profit)], ["Pacientes atendidas", num(m.pts)]] as const).map(([l, v]) => (
+        {([["Faturamento", brl(m.rev)], ["Lucro", brl(m.profit)], [w("Pacientes atendidas"), num(m.pts)]] as const).map(([l, v]) => (
           <div key={l}><span className="text-sm text-white/85">{l}</span><b className="block text-3xl font-extrabold md:text-4xl">{v}</b></div>
         ))}
       </div>
@@ -76,20 +78,20 @@ export function Deck({ model, orgName, demo }: { model: Model; orgName: string; 
     </Slide>,
     <Slide key="n" kick="O mês em números" title={`Faturamento de ${brl(m.rev)}${vs(dR, `de ${prevName}`)}`}>
       <div className="grid flex-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <Kpis items={[["Lucro", brl(m.profit), pv && delta(m.profit, pv.profit)], ["Ticket por paciente", brl(m.ticket), pv && delta(m.ticket, pv.ticket)], ["Lucro por hora", brl(m.ph), pv && delta(m.ph, pv.ph)], ["Voltaram", pct(m.retRate), pv && delta(m.retRate, pv.retRate)]]} />
+        <Kpis items={[["Lucro", brl(m.profit), pv && delta(m.profit, pv.profit)], [w("Ticket por paciente"), brl(m.ticket), pv && delta(m.ticket, pv.ticket)], ["Lucro por hora", brl(m.ph), pv && delta(m.ph, pv.ph)], ["Voltaram", pct(m.retRate), pv && delta(m.retRate, pv.retRate)]]} />
         <div><Legend model={model} /><div className="mt-3"><StackChart model={model} m={m} height={240} /></div></div>
       </div>
     </Slide>,
     <Slide key="b" kick="Funil campeão" title={best ? `O ${best.f.name} rende ${brl(best.F.ph)} por hora de cadeira` : "Lucro por hora de cadeira"}>
       <div>
-        {rank.map(({ f, F }) => <Bar key={f.id} label={f.name} sub={`lucro ${brl(F.profit)} · ${num(F.np)} pacientes`} value={`${brl(F.ph)}/h`} pctW={(F.ph / mxp) * 100} color={f.color} />)}
+        {rank.map(({ f, F }) => <Bar key={f.id} label={f.name} sub={w(`lucro ${brl(F.profit)} · ${num(F.np)} pacientes`)} value={`${brl(F.ph)}/h`} pctW={(F.ph / mxp) * 100} color={f.color} />)}
         {model.plan.enabled && <Bar label={model.plan.name} sub={`${num(m.planActive)} assinantes · ${brl(m.mrr)} por mês`} value={`${brl(m.planPh)}/h`} pctW={(m.planPh / mxp) * 100} color={PLAN_COLOR} />}
       </div>
     </Slide>,
     <Slide key="g" kick="Gargalos" title={ws ? `A venda trava na oferta de ${ws.proc}: só ${pct(ws.r)} aceitaram` : "Onde a venda trava"}>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{model.funnels.map((f) => <Ladder key={f.id} f={f} m={m} />)}</div>
     </Slide>,
-    <Slide key="o" kick="Oportunidade" title={`${num(m.single.length)} pacientes compraram só um procedimento`}>
+    <Slide key="o" kick="Oportunidade" title={w(`${num(m.single.length)} pacientes compraram só um procedimento`)}>
       <div className="grid gap-6 lg:grid-cols-2">
         <div>
           <div className="text-5xl font-extrabold tracking-tight text-teal-700 md:text-6xl">{brl(m.opp)}</div>
@@ -98,7 +100,7 @@ export function Deck({ model, orgName, demo }: { model: Model; orgName: string; 
         <div>{m.single.slice(0, 5).map((L) => { const f = model.byId.get(L.f)!; return <PersonRow key={L.p} model={model} L={L} sub={`Só ${stepOf(f, "entry")?.procedure} · oferecer ${stepOf(f, "up")?.procedure}`} msg={singleMessage(model, L, mo.to)} />; })}</div>
       </div>
     </Slide>,
-    <Slide key="r" kick="Retorno" title={`${pct(m.retRate)} das pacientes de ${MONTHS[mi % 12]} já tinham vindo antes`}>
+    <Slide key="r" kick="Retorno" title={w(`${pct(m.retRate)} das pacientes de ${MONTHS[mi % 12]} já tinham vindo antes`)}>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {([["Voltaram", num(m.ret)], ["Assinantes do plano", num(m.planActive)], ["Receita recorrente", brl(m.mrr)], ["Sumiram há 90 dias", num(m.gone.length)]] as const).map(([l, v]) => (
           <div key={l} className="rounded-2xl bg-slate-50 p-4"><span className="text-sm text-slate-500">{l}</span><b className="block text-2xl font-extrabold text-slate-900 md:text-3xl">{v}</b></div>
@@ -106,7 +108,7 @@ export function Deck({ model, orgName, demo }: { model: Model; orgName: string; 
       </div>
     </Slide>,
     <Slide key="m" kick="Por que disseram não" title={rs[0] ? `${rs[0][0]} foi o motivo mais comum` : "Motivos do não"}>
-      <div>{rs.slice(0, 5).map(([k, v]) => <ReasonRow key={k} label={k} tip={REASON_TIPS[k]} n={v} w={(v / mxr) * 100} />)}</div>
+      <div>{rs.slice(0, 5).map(([k, v]) => <ReasonRow key={k} label={k} tip={REASON_TIPS[k] && w(REASON_TIPS[k])} n={v} w={(v / mxr) * 100} />)}</div>
       {nos > 0 && <p className="text-slate-600">Preço apareceu em {m.reasons["Preço"] ?? 0} de {nos} recusas.</p>}
       {!nos && <p className="text-slate-500">Nenhuma recusa marcada neste mês.</p>}
     </Slide>,
@@ -152,9 +154,9 @@ export function Deck({ model, orgName, demo }: { model: Model; orgName: string; 
   const copy = async () => {
     const lines = [
       `Resultado de ${mo.long}${demo ? " (dados de exemplo)" : ""}`,
-      `Faturamento: ${brl(m.rev)}. Lucro: ${brl(m.profit)}. Ticket por paciente: ${brl(m.ticket)}.`,
+      w(`Faturamento: ${brl(m.rev)}. Lucro: ${brl(m.profit)}. Ticket por paciente: ${brl(m.ticket)}.`),
       ...(best ? [`Funil campeão: ${best.f.name}, ${brl(best.F.ph)} por hora de cadeira.`] : []),
-      `${m.single.length} pacientes compraram só um procedimento: ${brl(m.opp)} em oportunidade.`,
+      w(`${m.single.length} pacientes compraram só um procedimento: ${brl(m.opp)} em oportunidade.`),
       `Plano para ${nextName}:`,
       ...acts.map((a, k) => `${k + 1}. ${actionText(a)}`),
     ];

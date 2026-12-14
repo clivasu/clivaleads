@@ -8,6 +8,7 @@ import type { PlanConfig, RuleConfig, RuleKey, SalesFunnel, SalesGoal, SalesSell
 import { normalizeWhatsapp } from "@/lib/whatsapp";
 import { cardId, cardTitle, CARD_TYPE } from "./cards";
 import type { BoardNode } from "./layout";
+import { useSegText } from "@/components/i18n/provider";
 
 export interface SalesApi {
   saveFunnel: (f: SalesFunnel) => Promise<string | null>; // erro ou null
@@ -88,7 +89,8 @@ export function RuleForm({ rule, canEdit, api, compact }: { rule: RuleConfig; ca
 }
 
 function PeopleList({ model, rec, ctx }: { model: Model; rec: { p: string; d: number; a?: boolean; r?: string }[]; ctx: (r: { p: string; d: number; a?: boolean; r?: string }) => { status: string; msg: string } }) {
-  if (!rec.length) return <p className="text-sm text-slate-500">Nenhuma paciente nesta etapa no período.</p>;
+  const { w } = useSegText();
+  if (!rec.length) return <p className="text-sm text-slate-500">{w("Nenhuma paciente nesta etapa no período.")}</p>;
   const list = [...rec].reverse().slice(0, 6);
   return (
     <ul className="divide-y divide-slate-100">
@@ -112,6 +114,7 @@ function PeopleList({ model, rec, ctx }: { model: Model; rec: { p: string; d: nu
 export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, onEditFunnel }: {
   node: BoardNode; model: Model; m: Metrics | null; periodLabel: string; canEdit: boolean; api: SalesApi; onClose: () => void; onEditFunnel: (id: string) => void;
 }) {
+  const { w } = useSegText();
   const f = node.f ? model.byId.get(node.f) : undefined;
   const x = nodeStat(m, node.id);
   const color = node.t === "plan" ? "#d97706" : f?.color ?? "#0d9488";
@@ -142,10 +145,10 @@ export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, 
           )}
           <StepEditor key={`${f.id}:${node.step}`} funnel={f} kind={node.step!} canEdit={canEdit} api={api} />
           {canEdit && <button type="button" onClick={() => onEditFunnel(f.id)} className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900"><Pencil className="h-3.5 w-3.5" />Editar ou excluir o {f.name}</button>}
-          <h4 className="mb-1 mt-5 text-sm font-bold text-slate-900">Últimas pacientes nesta etapa</h4>
+          <h4 className="mb-1 mt-5 text-sm font-bold text-slate-900">{w("Últimas pacientes nesta etapa")}</h4>
           <PeopleList model={model} rec={x.rec} ctx={(r) => node.step === "entry"
             ? { status: "entrou", msg: `Oi ${nm(r.p)}, tudo bem? Como você está depois da ${st.procedure}?` }
-            : r.a ? { status: "aceitou", msg: fillMsg(model.rules.posfu.message, { nome: nm(r.p), proc: st.procedure }) }
+            : r.a ? { status: "aceitou", msg: w(fillMsg(model.rules.posfu.message, { nome: nm(r.p), proc: st.procedure })) }
               : { status: "recusou", msg: `Oi ${nm(r.p)}, ainda pensando no ${st.procedure}? Posso tirar alguma dúvida?` }} />
         </>
       );
@@ -155,7 +158,7 @@ export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, 
       const F = m?.F[f!.id];
       body = (
         <>
-          <Stats items={[["Faturamento", brl(F?.rev ?? 0)], ["Lucro", brl(F?.profit ?? 0)], ["Lucro por hora", brl(F?.ph ?? 0)], ["Pacientes", num(F?.np ?? 0)]]} />
+          <Stats items={[["Faturamento", brl(F?.rev ?? 0)], ["Lucro", brl(F?.profit ?? 0)], ["Lucro por hora", brl(F?.ph ?? 0)], [w("Pacientes"), num(F?.np ?? 0)]]} />
           <p className="mt-3 text-sm text-slate-600">Retorno sugerido a cada <b>{f!.returnDays} dias</b>. {f!.bridgeTo && model.byId.get(f!.bridgeTo) ? <>Ponte para o <b>{model.byId.get(f!.bridgeTo)!.name}</b>.</> : "Sem ponte para outro funil."}</p>
           {canEdit && <button type="button" onClick={() => onEditFunnel(f!.id)} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Pencil className="h-4 w-4" />Editar ou excluir funil</button>}
         </>
@@ -170,13 +173,13 @@ export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, 
           <ul className="mt-4 space-y-3">
             {rs.map(([k, v]) => (
               <li key={k} className="text-sm"><div className="flex justify-between"><b className="text-slate-900">{k}</b><span className="text-slate-500">{v}</span></div>
-                <p className="text-slate-500">{REASON_TIPS[k] ?? "Registre o que a paciente disse para criar uma resposta."}</p></li>
+                <p className="text-slate-500">{w(REASON_TIPS[k] ?? "Registre o que a paciente disse para criar uma resposta.")}</p></li>
             ))}
           </ul>
           <h4 className="mb-1 mt-5 text-sm font-bold text-slate-900">Quem disse não</h4>
           <PeopleList model={model} rec={x.rec} ctx={(r) => {
             const of = (stepOf(f!, "ds1") ?? stepOf(f!, "up"))?.procedure;
-            return { status: r.r ?? "recusou", msg: fillMsg(r.r && REASON_MSG[r.r] ? REASON_MSG[r.r] : model.rules.reheat.message, { nome: nm(r.p), oferta: of }) };
+            return { status: r.r ?? "recusou", msg: w(fillMsg(r.r && REASON_MSG[r.r] ? REASON_MSG[r.r] : model.rules.reheat.message, { nome: nm(r.p), oferta: of })) };
           }} />
         </>
       );
@@ -193,7 +196,7 @@ export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, 
           <Stats items={[["Enviadas", num(x.n)], ["Voltaram em 30 dias", num(x.a)]]} />
           <RuleForm rule={model.rules[rk]} canEdit={canEdit} api={api} />
           <h4 className="mb-1 mt-5 text-sm font-bold text-slate-900">Últimos envios</h4>
-          <PeopleList model={model} rec={x.rec} ctx={(r) => ({ status: r.a ? "voltou" : "enviada", msg: fillMsg(model.rules[rk].message, { nome: nm(r.p), proc: f ? stepOf(f, "up")?.procedure : undefined }) })} />
+          <PeopleList model={model} rec={x.rec} ctx={(r) => ({ status: r.a ? "voltou" : "enviada", msg: w(fillMsg(model.rules[rk].message, { nome: nm(r.p), proc: f ? stepOf(f, "up")?.procedure : undefined })) })} />
         </>
       );
       break;
@@ -214,7 +217,7 @@ export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, 
       body = (
         <>
           <Stats items={[["Atravessaram", num(x.n)], ["Destino", t?.name.replace(/^Funil\s+/i, "") ?? ""]]} />
-          <p className="mt-3 text-sm text-slate-600">Paciente do {f?.name} que volta é avaliada para o {t?.name} e entra pela {t && stepOf(t, "entry")?.procedure}.</p>
+          <p className="mt-3 text-sm text-slate-600">{w("Paciente")} do {f?.name} que volta é avaliada para o {t?.name} e entra pela {t && stepOf(t, "entry")?.procedure}.</p>
           {canEdit && f && <button type="button" onClick={() => onEditFunnel(f.id)} className="mt-3 text-sm font-semibold text-emerald-700 underline">Trocar o funil de destino</button>}
           <RuleForm rule={model.rules.bridge} canEdit={canEdit} api={api} />
         </>
@@ -228,8 +231,8 @@ export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, 
       const so = m?.src[node.s ?? ""];
       body = (
         <>
-          <Stats items={[["Pacientes neste funil", num(x.n)], ["Lucro gerado", brl(x.v)], ["Pacientes no total", num(so?.n ?? 0)], ["Faturamento total", brl(so?.v ?? 0)]]} />
-          <p className="mt-3 text-sm text-slate-600">{node.s === BRIDGE_SOURCE ? "Pacientes que vieram de outro funil da clínica." : "A origem vem do campo Origem da ficha da paciente. Preencha na Agenda ou em Pacientes para este número ficar certo."}</p>
+          <Stats items={[[w("Pacientes neste funil"), num(x.n)], ["Lucro gerado", brl(x.v)], [w("Pacientes no total"), num(so?.n ?? 0)], ["Faturamento total", brl(so?.v ?? 0)]]} />
+          <p className="mt-3 text-sm text-slate-600">{node.s === BRIDGE_SOURCE ? "Pacientes que vieram de outro funil da clínica." : w("A origem vem do campo Origem da ficha da paciente. Preencha na Agenda ou em Pacientes para este número ficar certo.")}</p>
         </>
       );
       break;
@@ -261,6 +264,7 @@ function StepEditor({ funnel, kind, canEdit, api }: { funnel: SalesFunnel; kind:
 }
 
 function PlanBox({ model, m, canEdit, api }: { model: Model; m: Metrics | null; canEdit: boolean; api: SalesApi }) {
+  const { w } = useSegText();
   const [p, setP] = useState(model.plan);
   const [src, setSrc] = useState(model.plan);
   if (src !== model.plan) { setSrc(model.plan); setP(model.plan); }
@@ -290,7 +294,7 @@ function PlanBox({ model, m, canEdit, api }: { model: Model; m: Metrics | null; 
       </label>
       {canEdit && <Saver disabled={!p.name.trim()} onSave={() => api.savePlan(p)} />}
       <h4 className="mb-2 mt-6 text-sm font-bold text-slate-900">Assinantes ({active.length})</h4>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar paciente para incluir no plano" className={input} />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={w("Buscar paciente para incluir no plano")} className={input} />
       {hits.length > 0 && (
         <ul className="mt-1 rounded-lg border border-slate-200">
           {hits.map((h) => (
@@ -300,11 +304,11 @@ function PlanBox({ model, m, canEdit, api }: { model: Model; m: Metrics | null; 
           ))}
         </ul>
       )}
-      {err && <p className="mt-2 text-sm text-rose-600">{err}</p>}
+      {err && <p className="mt-2 text-sm text-rose-600">{w(err)}</p>}
       <ul className="mt-2 divide-y divide-slate-100">
         {active.slice(-12).reverse().map((mb) => (
           <li key={mb.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-            <span className="min-w-0 truncate"><b className="text-slate-900">{model.people.get(mb.patientId)?.name ?? "Paciente"}</b><span className="text-slate-500"> · desde {dLab(dayOfYmd(mb.startedAt))}</span></span>
+            <span className="min-w-0 truncate"><b className="text-slate-900">{model.people.get(mb.patientId)?.name ?? w("Paciente")}</b><span className="text-slate-500"> · desde {dLab(dayOfYmd(mb.startedAt))}</span></span>
             <button type="button" className="flex-none text-xs font-semibold text-slate-500 hover:text-rose-600" onClick={async () => setErr(await api.endMember(mb.id))}>Encerrar</button>
           </li>
         ))}

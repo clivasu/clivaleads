@@ -8,15 +8,21 @@ import { segText, type Segment } from "@/lib/segment";
 // Língua e textos do sistema para os componentes do navegador.
 const Ctx = createContext<{ locale: Locale; t: AppDict; segment: Segment } | null>(null);
 
+const SegCtx = createContext<Segment | null>(null);
+
 export function I18nProvider({ locale, dict, segment = "saude", children }: { locale: Locale; dict: AppDict; segment?: Segment; children: React.ReactNode }) {
-  return <Ctx.Provider value={{ locale, t: dict, segment }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ locale, t: dict, segment }}><SegCtx.Provider value={segment}>{children}</SegCtx.Provider></Ctx.Provider>;
+}
+
+// Só o segmento, para telas fora do painel (área da equipe).
+export function SegmentProvider({ segment, children }: { segment: Segment; children: React.ReactNode }) {
+  return <SegCtx.Provider value={segment}>{children}</SegCtx.Provider>;
 }
 
 // Troca "paciente" por "cliente" quando a clínica é de beleza. Fora do provider
-// (área da equipe, telas públicas) devolve o texto como está.
+// (telas públicas) devolve o texto como está.
 export function useSegText(): { segment: Segment; w: (text: string) => string } {
-  const v = useContext(Ctx);
-  const segment = v?.segment ?? "saude";
+  const segment = useContext(SegCtx) ?? "saude";
   return { segment, w: (text: string) => segText(text, segment) };
 }
 

@@ -8,6 +8,7 @@ import { brl, kbrl, mLab, monthStart, num, pct, ymdOf, type Metrics, type Model,
 import { QUAD_LABEL, type GoalView, type ProView, type TeamView } from "@/lib/sales/insights";
 import type { SalesGoal, SalesSeller } from "@/lib/sales/types";
 import { useStored } from "./seller-pick";
+import { useSegText } from "@/components/i18n/provider";
 
 // Painéis de gestão abaixo do quadro: meta, equipe de vendas e médicos.
 // Cada seção minimiza e a escolha fica guardada no aparelho.
@@ -194,6 +195,7 @@ export function teamSummary(t: TeamView) {
 }
 
 export function TeamPanel({ t, model, p, storageKey, canEdit, onEdit }: { t: TeamView; model: Model; p: Period; storageKey: string; canEdit: boolean; onEdit: () => void }) {
+  const { w } = useSegText();
   const mxSold = Math.max(1, ...t.rows.map((r) => r.s.sold));
   return (
     <Section id="equipe" storageKey={storageKey} title="Equipe comercial" icon={<Users className="h-5 w-5" />} summary={`${p.lab}: ${teamSummary(t)}`}
@@ -251,7 +253,7 @@ export function TeamPanel({ t, model, p, storageKey, canEdit, onEdit }: { t: Tea
                   <p className="text-sm text-white/85">Economia da IA {p.inl}</p>
                   <b className="block text-3xl font-extrabold tracking-tight">{brl(Math.max(0, t.aiSaved))}</b>
                   <p className="mt-1 text-sm text-white/85">
-                    A IA atendeu {num(t.aiTouch)} pacientes, o trabalho de {t.aiEquiv.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} {Math.round(t.aiEquiv * 10) > 10 ? "secretárias" : "secretária"}, e vendeu {brl(t.aiSold)}.
+                    A IA atendeu {num(t.aiTouch)}{w(" pacientes, o trabalho de ")}{t.aiEquiv.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} {Math.round(t.aiEquiv * 10) > 10 ? "secretárias" : "secretária"}, e vendeu {brl(t.aiSold)}.
                   </p>
                 </div>
                 <div className="grid flex-none grid-cols-2 gap-2 text-sm">
@@ -266,7 +268,7 @@ export function TeamPanel({ t, model, p, storageKey, canEdit, onEdit }: { t: Tea
           )}
 
           {t.orphan && <p className="px-1 text-xs text-slate-500">{num(t.orphan.offers)} ofertas e {num(t.orphan.fu)} follow-ups {p.inl} estão sem responsável marcado e não entram na conta de ninguém.</p>}
-          {model.team.length > 0 && <p className="px-1 text-xs text-slate-500">Atendimento: cada paciente atendida num dia, por oferta, follow-up ou horário marcado. Comissão sobre o valor das ofertas aceitas.</p>}
+          {model.team.length > 0 && <p className="px-1 text-xs text-slate-500">{w("Atendimento: cada paciente atendida num dia, por oferta, follow-up ou horário marcado. Comissão sobre o valor das ofertas aceitas.")}</p>}
         </div>
       )}
     </Section>
@@ -344,6 +346,7 @@ export function proSummary(v: ProView) {
 }
 
 export function DoctorsPanel({ v, model, m, p, storageKey }: { v: ProView; model: Model; m: Metrics; p: Period; storageKey: string }) {
+  const { w } = useSegText();
   if (!v.rows.length) return null;
   const colorOf = (id: string) => model.funnels.find((f) => f.professionalId === id)?.color ?? "#64748b";
   const hl: [string, string | null, string][] = [
@@ -389,7 +392,7 @@ export function DoctorsPanel({ v, model, m, p, storageKey }: { v: ProView; model
                         {r.funnels.length > 0 && <span className="block pl-[18px] text-xs text-slate-500">{r.funnels.map((f) => f.name).join(", ")}</span>}
                         {r.q && <span className={`ml-[18px] mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${QUAD_CLS[r.q]}`}>{QUAD_LABEL[r.q]}</span>}
                       </td>
-                      <td className="px-2 py-3 text-right tabular-nums">{num(r.s.n)}<span className="block text-xs text-slate-500">{num(r.s.pts.size)} pacientes</span></td>
+                      <td className="px-2 py-3 text-right tabular-nums">{num(r.s.n)}<span className="block text-xs text-slate-500">{num(r.s.pts.size)}{w(" pacientes")}</span></td>
                       <td className="px-2 py-3 text-right font-semibold tabular-nums text-slate-900">{brl(r.s.rev)}</td>
                       <td className="px-2 py-3 text-right tabular-nums">{brl(r.profit)}</td>
                       <td className="px-2 py-3 text-right tabular-nums">{brl(r.ph)}</td>

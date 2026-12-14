@@ -20,6 +20,7 @@ import { FunnelFocus } from "./focus";
 import { EcoTour } from "./tour";
 import { useI18n } from "@/components/i18n/provider";
 import { DoctorsPanel, GoalEditor, GoalPanel, Section, TeamEditor, TeamPanel, usePersisted } from "./team";
+import { useSegText } from "@/components/i18n/provider";
 
 // O painel fica em cima do quadro. A apresentação do mês está guardada (deck.tsx) e volta depois.
 type Tab = "quadro" | "followup";
@@ -58,6 +59,7 @@ function hopsFor(model: Model, e: Pick<Ev, "f" | "k" | "n" | "a" | "s" | "to">):
 }
 
 export function SalesApp({ data: initial, storageKey }: { data: SalesData; storageKey: string }) {
+  const { w } = useSegText();
   const router = useRouter();
   const { t, tag } = useI18n();
   // Dados do servidor; no modo exemplo as mudanças ficam só na tela.
@@ -358,7 +360,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
             {ready && <GoalPanel g={goal} storageKey={storageKey} canEdit={data.canEdit || local} onEdit={() => setGoalEd(true)} />}
             {ready && (model.team.length > 0 || data.canEdit) && <TeamPanel t={tv} model={model} p={p} storageKey={storageKey} canEdit={data.canEdit || local} onEdit={() => setTeamEd(true)} />}
             <DoctorsPanel v={pvw} model={model} m={m} p={p} storageKey={storageKey} />
-            <Section id="funis" storageKey={storageKey} title="Funis e pacientes" icon={<LayoutGrid className="h-5 w-5" />}
+            <Section id="funis" storageKey={storageKey} title={w("Funis e pacientes")} icon={<LayoutGrid className="h-5 w-5" />}
               summary="Faturamento por funil, lucro por hora, pontes, retenção, motivos do não e o que fazer agora">
               <Dashboard model={model} m={m} p={p} />
             </Section>

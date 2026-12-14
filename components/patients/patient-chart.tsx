@@ -95,7 +95,7 @@ export function PatientChart({ data, isNew = false }: { data: PatientChartData; 
       gender: (f.gender ?? "") as "F" | "M" | "O" | "N" | "", email: f.email ?? "", occupation: f.occupation ?? "", source: f.source ?? "",
       notes: f.notes ?? "", address: f.address, emergency_contact: f.emergency_contact, anamnesis: f.anamnesis, consent: f.consent,
     });
-    if (!res.ok) { setMsg({ ok: false, text: res.error ?? "Não foi possível salvar.", field: res.field }); return; }
+    if (!res.ok) { setMsg({ ok: false, text: w(res.error ?? "Não foi possível salvar."), field: res.field }); return; }
     setMsg({ ok: true, text: "Ficha salva." });
     if (isNew && res.id) router.replace(`/patients/${res.id}`);
     else router.refresh();

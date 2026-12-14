@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import {
   detectPlatform, getInstallState, promptInstall, SERVER_INSTALL_STATE, subscribeInstall, type Platform,
 } from "@/lib/pwa";
+import { useSegText } from "@/components/i18n/provider";
 
 const noop = () => () => {};
 function readPlatform(): Platform {
@@ -39,6 +40,7 @@ const Key = ({ children }: { children: React.ReactNode }) => (
 // Configurações → "Baixe o app da Cliva". O app é instalado pelo navegador
 // (PWA): não passa pela App Store nem pelo Google Play.
 export function InstallAppCard() {
+  const { w } = useSegText();
   const platform = useSyncExternalStore<Platform | null>(noop, readPlatform, () => null);
   const { canPrompt, installed } = useSyncExternalStore(subscribeInstall, getInstallState, () => SERVER_INSTALL_STATE);
   const [qr, setQr] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export function InstallAppCard() {
     <Card id="app" className="mb-6 scroll-mt-4">
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><MonitorSmartphone className="h-5 w-5 text-emerald-600" /> Baixe o app da Cliva</CardTitle>
-        <p className="text-sm text-slate-500">Agenda, pacientes e leads com um toque: ícone na tela inicial, tela cheia e sempre atualizado. Grátis e quase não ocupa espaço.</p>
+        <p className="text-sm text-slate-500">{w("Agenda, pacientes e leads com um toque: ícone na tela inicial, tela cheia e sempre atualizado. Grátis e quase não ocupa espaço.")}</p>
       </CardHeader>
       <CardContent className="space-y-4">
         {platform === null ? (

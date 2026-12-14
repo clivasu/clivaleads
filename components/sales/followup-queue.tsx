@@ -7,9 +7,11 @@ import { followupQueue, nodeStat, num, type Metrics, type Model, type QueueItem 
 import { RULE_KEYS, type RuleKey } from "@/lib/sales/types";
 import { RuleForm, waLink, type SalesApi } from "./inspector";
 import { SellerPicker, useSellerChoice } from "./seller-pick";
+import { useSegText } from "@/components/i18n/provider";
 
 // Fila do dia: quem cada regra manda chamar agora, com a mensagem pronta.
 export function FollowupQueue({ model, api, demo, onRules }: { model: Model; api: SalesApi; demo: boolean; onRules: () => void }) {
+  const { w } = useSegText();
   const items = followupQueue(model);
   const [done, setDone] = useState<Set<string>>(new Set());
   const [err, setErr] = useState<string | null>(null);
@@ -30,8 +32,8 @@ export function FollowupQueue({ model, api, demo, onRules }: { model: Model; api
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-900">{total ? `${num(total)} pacientes para chamar hoje` : "Fila de follow-up em dia"}</h2>
-            <p className="mt-1 max-w-2xl text-sm text-slate-500">As 8 regras olham a agenda e as ofertas marcadas e montam a lista com a mensagem pronta. Ao tocar em WhatsApp, a paciente sai da fila e o envio fica registrado no card da regra.</p>
+            <h2 className="text-xl font-bold tracking-tight text-slate-900">{total ? w(`${num(total)} pacientes para chamar hoje`) : "Fila de follow-up em dia"}</h2>
+            <p className="mt-1 max-w-2xl text-sm text-slate-500">{w("As 8 regras olham a agenda e as ofertas marcadas e montam a lista com a mensagem pronta. Ao tocar em WhatsApp, a paciente sai da fila e o envio fica registrado no card da regra.")}</p>
           </div>
           <button type="button" onClick={onRules} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Ajustar regras</button>
         </div>
@@ -40,12 +42,12 @@ export function FollowupQueue({ model, api, demo, onRules }: { model: Model; api
           {groups.filter((g) => g.list.length).map((g) => <Chip key={g.r} on={only === g.r} onClick={() => setOnly(g.r)}>{RULE_META[g.r].name} · {g.list.length}</Chip>)}
         </div>
         {model.team.length > 0 && <div className="mt-4 border-t border-slate-100 pt-3"><SellerPicker team={model.team} value={seller} onChange={setSeller} label="Quem está enviando" /></div>}
-        {err && <p className="mt-3 text-sm text-rose-600" role="alert">{err}</p>}
+        {err && <p className="mt-3 text-sm text-rose-600" role="alert">{w(err)}</p>}
       </section>
 
       {shown.map(({ r, list }) => (
         <section key={r} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
-          <h3 className="font-bold text-slate-900">{RULE_META[r].name} <span className="font-normal text-slate-500">· {RULE_META[r].when}</span></h3>
+          <h3 className="font-bold text-slate-900">{RULE_META[r].name} <span className="font-normal text-slate-500">· {w(RULE_META[r].when)}</span></h3>
           <ul className="mt-2 divide-y divide-slate-100">
             {list.map((it) => {
               const c = model.byId.get(it.f)?.color ?? "#64748b";
@@ -55,13 +57,13 @@ export function FollowupQueue({ model, api, demo, onRules }: { model: Model; api
                   <div className="min-w-0 flex-1">
                     <b className="block truncate text-sm text-slate-900">{it.name}</b>
                     <span className="block text-xs text-slate-500">{it.sub}</span>
-                    <p className="mt-1 line-clamp-2 text-xs text-slate-600">{it.message}</p>
+                    <p className="mt-1 line-clamp-2 text-xs text-slate-600">{w(it.message)}</p>
                   </div>
                   {it.wa && it.phone ? (
-                    <a href={waLink(it.phone, it.message)} target="_blank" rel="noreferrer" onClick={() => mark(it)}
+                    <a href={waLink(it.phone, w(it.message))} target="_blank" rel="noreferrer" onClick={() => mark(it)}
                       className="flex flex-none items-center gap-1 rounded-full bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-600"><MessageCircle className="h-3.5 w-3.5" />WhatsApp</a>
                   ) : (
-                    <button type="button" onClick={() => mark(it)} title={it.wa ? "Paciente sem WhatsApp na ficha" : undefined}
+                    <button type="button" onClick={() => mark(it)} title={it.wa ? w("Paciente sem WhatsApp na ficha") : undefined}
                       className="flex flex-none items-center gap-1 rounded-full border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Check className="h-3.5 w-3.5" />Marcar como feito</button>
                   )}
                 </li>
@@ -83,6 +85,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 // Painel lateral do quadro com as 8 regras.
 export function RulesList({ model, m, canEdit, api }: { model: Model; m: Metrics | null; canEdit: boolean; api: SalesApi }) {
+  const { w } = useSegText();
   const [open, setOpen] = useState<RuleKey | null>(null);
   return (
     <div className="space-y-2">
@@ -92,7 +95,7 @@ export function RulesList({ model, m, canEdit, api }: { model: Model; m: Metrics
         return (
           <div key={k} className="rounded-xl border border-slate-200">
             <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : k)} className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left">
-              <span className="min-w-0"><b className="block text-sm text-slate-900">{RULE_META[k].name}</b><small className="block truncate text-xs text-slate-500">{RULE_META[k].when}</small></span>
+              <span className="min-w-0"><b className="block text-sm text-slate-900">{RULE_META[k].name}</b><small className="block truncate text-xs text-slate-500">{w(RULE_META[k].when)}</small></span>
               <span className="flex flex-none items-center gap-2">
                 <span className="text-xs tabular-nums text-slate-500">{num(st.n)} envios</span>
                 <span className={`h-2.5 w-2.5 rounded-full ${r.enabled ? "bg-emerald-500" : "bg-slate-300"}`} aria-label={r.enabled ? "ligada" : "desligada"} />

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { WEEKDAYS, type BookingSettings, type DayHours } from "@/lib/booking/slots";
 import { holidayName } from "@/lib/booking/holidays";
 import { saveBookingSettings, saveProcedureDetails } from "@/lib/actions/booking";
+import { useSegText } from "@/components/i18n/provider";
 
 const cls = "h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-700 focus:border-emerald-400 focus:outline-none disabled:bg-slate-50 disabled:text-slate-300";
 const NOTICE = [[0, "Sem antecedência"], [60, "1 hora"], [120, "2 horas"], [240, "4 horas"], [720, "12 horas"], [1440, "1 dia"], [2880, "2 dias"]] as const;
@@ -25,6 +26,7 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
 export interface ProcedureRow { name: string; duration_min: number; price_cents: number | null }
 
 export function BookingSettingsForm({ initial, procedures, available }: { initial: BookingSettings; procedures: ProcedureRow[]; available: boolean }) {
+  const { w } = useSegText();
   const [s, setS] = useState<BookingSettings>(initial);
   const [procs, setProcs] = useState(procedures.map((p) => ({ ...p, price: p.price_cents === null ? "" : String(p.price_cents / 100) })));
   const [blocked, setBlocked] = useState("");
@@ -57,7 +59,7 @@ export function BookingSettingsForm({ initial, procedures, available }: { initia
     <Card className="mb-6">
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><CalendarClock className="h-5 w-5 text-emerald-600" /> Agendamento online</CardTitle>
-        <p className="text-sm text-slate-500">Regras para o bloco &quot;Agendamento&quot; dos funis. O paciente vê só horários livres da Agenda.</p>
+        <p className="text-sm text-slate-500">{w("Regras para o bloco “Agendamento” dos funis. O paciente vê só horários livres da Agenda.")}</p>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3">

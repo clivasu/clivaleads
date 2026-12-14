@@ -8,6 +8,7 @@ import type { SalesFunnel } from "@/lib/sales/types";
 import { Spark } from "./cards";
 import { Legend, Sankey, StackChart } from "./charts";
 import { waLink } from "./inspector";
+import { useSegText } from "@/components/i18n/provider";
 
 export function Pill({ d, light }: { d: number | null | undefined; light?: boolean }) {
   if (d == null || !Number.isFinite(d)) return null;
@@ -85,15 +86,15 @@ export function Ladder({ f, m }: { f: SalesFunnel; m: Metrics }) {
 }
 
 type Kpi = [string, string, number | null, number[] | null, string];
-function kpis(model: Model, m: Metrics, pv: Metrics | null): Kpi[] {
+function kpis(model: Model, m: Metrics, pv: Metrics | null, w: (t: string) => string): Kpi[] {
   const tser = m.ser.rev.map((v, i) => (m.ser.pts[i] ? v / m.ser.pts[i] : 0));
   const pser = m.ser.profit.map((v, i) => (m.ser.min[i] ? v / (m.ser.min[i] / 60) : 0));
   return [
-    ["Faturamento", brl(m.rev), pv && delta(m.rev, pv.rev), m.ser.rev, `${num(m.newp)} pacientes novas`],
+    ["Faturamento", brl(m.rev), pv && delta(m.rev, pv.rev), m.ser.rev, w(`${num(m.newp)} pacientes novas`)],
     ["Lucro", brl(m.profit), pv && delta(m.profit, pv.profit), m.ser.profit, `margem de ${pct(m.rev ? m.profit / m.rev : 0)}`],
-    ["Ticket médio por paciente", brl(m.ticket), pv && delta(m.ticket, pv.ticket), tser, `${num(m.pts)} pacientes atendidas`],
+    [w("Ticket médio por paciente"), brl(m.ticket), pv && delta(m.ticket, pv.ticket), tser, w(`${num(m.pts)} pacientes atendidas`)],
     ["Lucro por hora de cadeira", brl(m.ph), pv && delta(m.ph, pv.ph), pser, `${num(m.min / 60)} horas atendidas`],
-    ["Pacientes que voltaram", pct(m.retRate), pv && delta(m.retRate, pv.retRate), null, `${num(m.ret)} de ${num(m.pts)}`],
+    [w("Pacientes que voltaram"), pct(m.retRate), pv && delta(m.retRate, pv.retRate), null, `${num(m.ret)} de ${num(m.pts)}`],
     [model.plan.name, brl(m.mrr), pv && delta(m.mrr, pv.mrr), null, `${num(m.planActive)} assinantes, por mês`],
   ];
 }
@@ -103,6 +104,7 @@ function kpis(model: Model, m: Metrics, pv: Metrics | null): Kpi[] {
 export function DashboardStrip({ model, m, pv, p, compact, goal, min, onMin }: {
   model: Model; m: Metrics; pv: Metrics | null; p: Period; compact?: boolean; goal?: GoalView | null; min?: boolean; onMin?: (v: boolean) => void;
 }) {
+  const { w } = useSegText();
   const sm = compact ? "max-md:hidden" : ""; // na tela cheia do celular, só os números
   const best = model.funnels.map((f) => ({ f, F: m.F[f.id] })).sort((a, b) => b.F.ph - a.F.ph).find((x) => x.F.rev > 0);
   const toggle = onMin && (
@@ -136,7 +138,7 @@ export function DashboardStrip({ model, m, pv, p, compact, goal, min, onMin }: {
         {toggle && <span className={sm}>{toggle}</span>}
       </div>
       <div className={`grid gap-2 sm:grid-cols-3 xl:grid-cols-6 ${compact ? "grid-cols-3 md:mt-3" : "mt-3 grid-cols-2"}`}>
-        {kpis(model, m, pv).map(([l, v, d, sr, sub]) => (
+        {kpis(model, m, pv, w).map(([l, v, d, sr, sub]) => (
           <div key={l} className={`min-w-0 rounded-2xl ring-1 ring-white/20 ${compact ? "px-2 py-1.5 md:px-3 md:py-2.5" : "px-3 py-2.5"}`} style={{ background: "rgba(255,255,255,.12)" }}>
             <div className="flex items-center justify-between gap-1.5"><span className="truncate text-xs text-white/85">{l}</span><span className={sm}><Pill d={d} light /></span></div>
             <b className={`block whitespace-nowrap font-extrabold ${compact ? "text-sm md:text-lg" : "text-lg"} leading-tight tracking-tight xl:text-xl`}>{v}</b>
@@ -151,6 +153,7 @@ export function DashboardStrip({ model, m, pv, p, compact, goal, min, onMin }: {
 
 // Resto do painel, abaixo do quadro.
 export function Dashboard({ model, m, p }: { model: Model; m: Metrics; p: Period }) {
+  const { w } = useSegText();
   const Fs = model.funnels.map((f) => ({ f, F: m.F[f.id] }));
   const phRows = Fs.map(({ f, F }) => ({ k: f.id, c: f.color, name: f.name, ph: F.ph, sub: `lucro ${brl(F.profit)} · ticket ${brl(F.ticket)}` }))
     .concat(model.plan.enabled ? [{ k: "plan", c: PLAN_COLOR, name: model.plan.name, ph: m.planPh, sub: `lucro ${brl(m.planRev - m.planC)} · ${num(m.planActive)} assinantes` }] : [])
@@ -161,7 +164,7 @@ export function Dashboard({ model, m, p }: { model: Model; m: Metrics; p: Period
   const srcRows = Object.entries(m.src).map(([s, x]) => ({ s, n: x.n, v: x.v, pf: x.v - x.c })).filter((r) => r.n || r.v).sort((a, b) => b.pf - a.pf);
   const back = [...m.act].map((id) => m.life.get(id)!).filter((L) => L && (L.first < p.from || m.retp.has(L.p))).sort((a, b) => b.days.size - a.days.size).slice(0, 5);
   const coh = cohort(m);
-  const acts = actions(model, m);
+  const acts = actions(model, m).map((a) => a.map((x) => (typeof x === "string" ? w(x) : { b: w(x.b) })));
   const ha = (d: number) => (d <= 0 ? "hoje" : d === 1 ? "ontem" : `há ${d} dias`);
 
   return (
@@ -183,25 +186,25 @@ export function Dashboard({ model, m, p }: { model: Model; m: Metrics; p: Period
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-        <Box title={ents ? `${pct(moved / ents)} das entradas passaram para outro funil ou para o plano` : "Ecossistema de funis"} sub="Para onde vão as pacientes de cada funil. Cada ponte nova aumenta o ticket sem gastar com anúncio.">
+        <Box title={ents ? `${pct(moved / ents)} das entradas passaram para outro funil ou para o plano` : "Ecossistema de funis"} sub={w("Para onde vão as pacientes de cada funil. Cada ponte nova aumenta o ticket sem gastar com anúncio.")}>
           <Sankey model={model} m={m} />
         </Box>
-        <Box title="Oportunidade parada" sub="Pacientes dos últimos 120 dias que compraram um procedimento só.">
+        <Box title="Oportunidade parada" sub={w("Pacientes dos últimos 120 dias que compraram um procedimento só.")}>
           <div className="text-4xl font-extrabold tracking-tight text-teal-700">{brl(m.opp)}</div>
           <p className="mb-3 mt-1 text-sm text-slate-500">se 1 em cada 4 das {num(m.single.length)} aceitar a próxima oferta</p>
           {m.single.slice(0, 6).map((L) => {
             const f = model.byId.get(L.f)!, o = stepOf(f, "up");
             return <PersonRow key={L.p} model={model} L={L} sub={`Só ${stepOf(f, "entry")?.procedure}, ${ha(p.to - 1 - L.last)} · oferecer ${o?.procedure} ${brl(o?.price ?? 0)}`} msg={singleMessage(model, L, p.to)} />;
           })}
-          {!m.single.length && <p className="text-sm text-slate-500">Nenhuma paciente nessa situação.</p>}
+          {!m.single.length && <p className="text-sm text-slate-500">{w("Nenhuma paciente nessa situação.")}</p>}
         </Box>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Box title="Retenção por mês de entrada" sub="Parte das pacientes de cada mês que voltou nos meses seguintes.">
+        <Box title="Retenção por mês de entrada" sub={w("Parte das pacientes de cada mês que voltou nos meses seguintes.")}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-400"><th className="py-2 font-medium">Entrou em</th><th className="py-2 text-right font-medium">Pacientes</th>{[1, 2, 3, 4, 5].map((k) => <th key={k} className="py-2 text-right font-medium">Mês {k}</th>)}</tr></thead>
+              <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-400"><th className="py-2 font-medium">Entrou em</th><th className="py-2 text-right font-medium">{w("Pacientes")}</th>{[1, 2, 3, 4, 5].map((k) => <th key={k} className="py-2 text-right font-medium">Mês {k}</th>)}</tr></thead>
               <tbody>
                 {coh.map((r) => (
                   <tr key={r.mi} className="border-t border-slate-100">
@@ -213,7 +216,7 @@ export function Dashboard({ model, m, p }: { model: Model; m: Metrics; p: Period
             </table>
           </div>
         </Box>
-        <Box title="Quem voltou e quem sumiu" sub={`${num(m.ret)} pacientes voltaram ${p.inl}. ${num(m.gone.length)} não aparecem há mais de 90 dias.`}>
+        <Box title="Quem voltou e quem sumiu" sub={w(`${num(m.ret)} pacientes voltaram ${p.inl}. ${num(m.gone.length)} não aparecem há mais de 90 dias.`)}>
           {back.map((L) => <PersonRow key={L.p} model={model} L={L} sub={`${L.days.size} visitas · ${brl(L.spent)}${L.plan ? " · no plano" : ""}`} msg={`Oi ${firstName(model.people.get(L.p)?.name ?? "")}, obrigada por voltar sempre! Quer conhecer o ${model.plan.name}?`} />)}
           <h3 className="mb-1 mt-4 text-sm font-bold text-slate-900">Sumiram</h3>
           {m.gone.slice(0, 4).map((L) => <PersonRow key={L.p} model={model} L={L} sub={`última visita ${ha(p.to - 1 - L.last)} · ${brl(L.spent)} gastos`} msg={fillMsg(model.rules.resgate.message, { nome: firstName(model.people.get(L.p)?.name ?? "") })} />)}
@@ -226,16 +229,16 @@ export function Dashboard({ model, m, p }: { model: Model; m: Metrics; p: Period
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Box title={rs[0] ? `${rs[0][0]} é o motivo mais comum do não` : "Motivos do não"} sub={nos ? `Preço apareceu em ${pr} de ${nos} recusas (${pct(pr / nos)}). ${pr / nos < 0.3 ? "Desconto não resolve a maior parte delas." : "O valor pesa: revise parcelamento e downsells."}` : "Sem recusas no período."}>
-          {rs.map(([k, v]) => <ReasonRow key={k} label={k} tip={REASON_TIPS[k]} n={v} w={(v / mxr) * 100} />)}
+          {rs.map(([k, v]) => <ReasonRow key={k} label={k} tip={REASON_TIPS[k] && w(REASON_TIPS[k])} n={v} w={(v / mxr) * 100} />)}
         </Box>
-        <Box title="De onde vem a paciente que dá lucro" sub={`Lucro gerado ${p.inl}, incluindo o que a paciente comprou depois da primeira visita.`}>
+        <Box title={w("De onde vem a paciente que dá lucro")} sub={w(`Lucro gerado ${p.inl}, incluindo o que a paciente comprou depois da primeira visita.`)}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-400"><th className="py-2 font-medium">Origem</th><th className="py-2 text-right font-medium">Entradas</th><th className="py-2 text-right font-medium">Faturamento</th><th className="py-2 text-right font-medium">Lucro</th></tr></thead>
               <tbody>{srcRows.map((r) => <tr key={r.s} className="border-t border-slate-100"><td className="py-2 font-medium text-slate-700">{r.s === BRIDGE_SOURCE ? "Ponte entre funis" : r.s}</td><td className="py-2 text-right tabular-nums">{num(r.n)}</td><td className="py-2 text-right tabular-nums">{brl(r.v)}</td><td className="py-2 text-right font-semibold tabular-nums">{brl(r.pf)}</td></tr>)}</tbody>
             </table>
           </div>
-          <p className="mt-3 text-xs text-slate-500">A origem vem da ficha da paciente{m.src[NO_SOURCE] ? `; ${num(m.src[NO_SOURCE].n)} entradas estão sem origem preenchida` : ""}. Ponte entre funis mostra quanto o ecossistema gera sem anúncio.</p>
+          <p className="mt-3 text-xs text-slate-500">{w("A origem vem da ficha da paciente")}{m.src[NO_SOURCE] ? `; ${num(m.src[NO_SOURCE].n)} entradas estão sem origem preenchida` : ""}. Ponte entre funis mostra quanto o ecossistema gera sem anúncio.</p>
         </Box>
       </div>
 

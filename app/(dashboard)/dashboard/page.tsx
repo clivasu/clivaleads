@@ -68,7 +68,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // Conta real: números da agenda (0016/0017) no período escolhido. Demo: vitrine.
   const period = resolveDashPeriod(await searchParams, now);
   const org = demo ? null : await getCurrentOrg();
-  const w = (t: string) => segText(t, asSegment(org?.segment));
+  const segment = asSegment((demo ? await getCurrentOrg() : org)?.segment);
+  const w = (t: string) => segText(t, segment);
   const home = await getHomeData(org?.id ?? "", period);
   const kpis = home.kpis;
   const todayAppointments = home.today;
@@ -119,7 +120,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/70">
                     {s.icon}
                   </span>
-                  <span className="text-sm font-medium text-slate-700">{k.title}</span>
+                  <span className="text-sm font-medium text-slate-700">{w(k.title)}</span>
                 </div>
                 <More size={18} color="#334155" className="rotate-90" />
               </div>
