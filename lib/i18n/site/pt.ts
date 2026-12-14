@@ -59,7 +59,7 @@ export const sitePt = {
     comparison: { title: "A diferença aparece |na agenda|." },
     pricing: {
       title: "Escolha o plano da |sua clínica|.",
-      sub: "Agenda, pacientes e Ecossistema vêm em todos os planos. Muda o número de funis e de leads.",
+      sub: "Agenda, pacientes e Ecossistema vêm em todos os planos. Muda o número de funis, de leads e de acessos da equipe.",
     },
     faq: { title: "Perguntas |frequentes|." },
   },

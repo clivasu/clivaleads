@@ -7,6 +7,7 @@ import { ClivaLogo } from "@/components/brand/logo";
 import { PlanPicker } from "@/components/billing/plan-picker";
 import { I18nProvider } from "@/components/i18n/provider";
 import { getAppDict, getLocale } from "@/lib/i18n/server";
+import { luxFontVars } from "@/components/brand/lux-fonts";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export default async function AssinarPage({
     : null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-slate-50 to-teal-50/60 px-4 py-10 md:py-16">
+    <div className={`${luxFontVars} lx-page min-h-screen px-4 py-10 font-tight text-ink antialiased md:py-16`}>
       <div className="mx-auto max-w-6xl">
         <div className="flex justify-center"><ClivaLogo /></div>
         <I18nProvider locale={locale} dict={dict}>

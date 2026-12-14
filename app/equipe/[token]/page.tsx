@@ -1,5 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/env";
-import { DEMO_TOKENS, demoSession, findAccess, staffSession, teamPlanAllowed } from "@/lib/staff/context";
+import { DEMO_TOKENS, demoSession, findAccess, staffSeatOk, staffSession } from "@/lib/staff/context";
 import { isToken } from "@/lib/staff/secret";
 import { demoPortalData, getPortalData, periodDays } from "@/lib/data/staff-portal";
 import { StaffLogin, StaffNotice } from "@/components/staff/staff-login";
@@ -34,7 +34,7 @@ export default async function StaffPage({ params, searchParams }: {
   const found = await findAccess(token);
   if (!found) return <StaffNotice title="Link não encontrado" body="Confira o link que a clínica enviou ou peça um novo." />;
   if (!found.access.active) return <StaffNotice title="Acesso pausado" body="Este acesso foi pausado pela clínica. Fale com o responsável." />;
-  if (!(await teamPlanAllowed(found.org.id))) return <StaffNotice title="Acesso indisponível" body="A área da equipe está pausada nesta clínica. Fale com o responsável." />;
+  if (!(await staffSeatOk(found.org.id, found.access.id))) return <StaffNotice title="Acesso indisponível" body="A área da equipe está pausada nesta clínica. Fale com o responsável." />;
   const roleLabel = found.access.role === "secretary" ? "Recepção" : `Profissional${found.professionalName ? ` · ${found.professionalName}` : ""}`;
   return <StaffLogin token={token} name={found.access.name} orgName={found.org.name} orgLogo={found.org.logo} roleLabel={roleLabel} />;
 }

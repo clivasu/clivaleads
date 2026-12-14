@@ -15,7 +15,8 @@ export interface Plan {
   funnels: number;      // funis publicados ao mesmo tempo
   leadsPerMonth: number;
   webhook: boolean;
-  team: boolean;
+  staff: number | null; // acessos da área da equipe (recepção e profissionais); null = sem limite
+  aiWhatsapp?: boolean; // atendente IA no WhatsApp (só Elite)
   highlight?: boolean;
   retired?: boolean;    // saiu de venda; continua valendo para quem já assinou
   lookupKey: string;    // preço em real na Stripe (as outras moedas ganham sufixo)
@@ -26,22 +27,22 @@ export const ALL_PLANS: Plan[] = [
   {
     key: "inicial", name: "Inicial", priceCents: 4990, lookupKey: "cliva_inicial_mensal",
     prices: { brl: 4990, usd: 2400, eur: 2900 },
-    funnels: 1, leadsPerMonth: 1000, webhook: false, team: false,
+    funnels: 1, leadsPerMonth: 1000, webhook: false, staff: 1,
   },
   {
     key: "essencial", name: "Essencial", priceCents: 8990, lookupKey: "cliva_essencial_mensal", retired: true,
     prices: { brl: 8990 },
-    funnels: 2, leadsPerMonth: 5000, webhook: false, team: false,
+    funnels: 2, leadsPerMonth: 5000, webhook: false, staff: 1,
   },
   {
     key: "pro", name: "Pro", priceCents: 11400, lookupKey: "cliva_pro_mensal", highlight: true,
     prices: { brl: 11400, usd: 5900, eur: 6900 },
-    funnels: 5, leadsPerMonth: 10000, webhook: true, team: false,
+    funnels: 5, leadsPerMonth: 10000, webhook: true, staff: 3,
   },
   {
     key: "elite", name: "Elite", priceCents: 29700, lookupKey: "cliva_elite_mensal",
     prices: { brl: 29700, usd: 11900, eur: 14900 },
-    funnels: 10, leadsPerMonth: 25000, webhook: true, team: true,
+    funnels: 10, leadsPerMonth: 25000, webhook: true, staff: null, aiWhatsapp: true,
   },
 ];
 

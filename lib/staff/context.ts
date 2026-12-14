@@ -64,14 +64,33 @@ export async function findAccess(token: string): Promise<{ access: StaffAccess; 
   };
 }
 
-// Acesso da equipe é do plano Elite (cobrança desligada = sem limites).
-export async function teamPlanAllowed(orgId: string): Promise<boolean> {
+// Quantos acessos da equipe o plano libera: Inicial 1, Pro 3, Elite sem limite (null).
+// Cobrança desligada = sem limite; sem plano = nenhum.
+export async function staffSeats(orgId: string): Promise<number | null> {
   const b = await getBillingStateAdmin(orgId);
-  return !b.enabled || Boolean(b.plan?.team);
+  if (!b.enabled) return null;
+  return b.plan ? b.plan.staff : 0;
+}
+
+export async function teamPlanAllowed(orgId: string): Promise<boolean> {
+  const n = await staffSeats(orgId);
+  return n === null || n > 0;
+}
+
+// Valem os N acessos ativos mais antigos. Quem desce de plano não perde todos:
+// só os mais novos param até a clínica pausar outro ou voltar de plano.
+export async function staffSeatOk(orgId: string, accessId: string): Promise<boolean> {
+  const n = await staffSeats(orgId);
+  if (n === null) return true;
+  if (n <= 0) return false;
+  const { data, error } = await createAdminClient().from("staff_access").select("id")
+    .eq("organization_id", orgId).eq("active", true).order("created_at").order("id").limit(n);
+  if (error) return false;
+  return (data ?? []).some((r) => r.id === accessId);
 }
 
 // Sessão válida para ESTE link: cookie assinado, mesmo acesso, mesma versão,
-// acesso ativo e clínica no plano Elite.
+// acesso ativo e dentro do limite de acessos do plano.
 export async function staffSession(token: string): Promise<StaffCtx | null> {
   if (!isSupabaseConfigured || !isToken(token)) return null;
   const s = readSession((await cookies()).get(STAFF_COOKIE)?.value);
@@ -80,7 +99,7 @@ export async function staffSession(token: string): Promise<StaffCtx | null> {
   if (!found) return null;
   const { access, org } = found;
   if (access.id !== s.accessId || access.sessionVersion !== s.version || !access.active) return null;
-  if (!(await teamPlanAllowed(org.id))) return null;
+  if (!(await staffSeatOk(org.id, access.id))) return null;
   return { access, org, db: createAdminClient(), demo: false };
 }
 

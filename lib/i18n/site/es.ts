@@ -58,7 +58,7 @@ export const siteEs: SiteDict = {
     comparison: { title: "La diferencia se nota |en la agenda|." },
     pricing: {
       title: "Elige el plan de |tu clínica|.",
-      sub: "Agenda, pacientes y Ecosistema vienen en todos los planes. Solo cambia el número de embudos y de leads.",
+      sub: "Agenda, pacientes y Ecosistema vienen en todos los planes. Cambia el número de embudos, de leads y de accesos del equipo.",
     },
     faq: { title: "Preguntas |frecuentes|." },
   },
