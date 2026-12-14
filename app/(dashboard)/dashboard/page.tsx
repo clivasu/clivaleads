@@ -17,6 +17,7 @@ import { getCurrentOrg, getNavInfo } from "@/lib/data/org";
 import { getHomeData } from "@/lib/data/home";
 import { resolveDashPeriod } from "@/lib/dashboard-period";
 import { PeriodPicker } from "@/components/dashboard/period-picker";
+import { asSegment, segText } from "@/lib/segment";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // Conta real: números da agenda (0016/0017) no período escolhido. Demo: vitrine.
   const period = resolveDashPeriod(await searchParams, now);
   const org = demo ? null : await getCurrentOrg();
+  const w = (t: string) => segText(t, asSegment(org?.segment));
   const home = await getHomeData(org?.id ?? "", period);
   const kpis = home.kpis;
   const todayAppointments = home.today;
@@ -158,7 +160,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <thead>
                 <tr className="border-b text-left text-xs uppercase tracking-wide text-slate-400">
                   <th className="pb-3 font-medium">Profissional</th>
-                  <th className="pb-3 font-medium">Paciente</th>
+                  <th className="pb-3 font-medium">{w("Paciente")}</th>
                   <th className="pb-3 font-medium">Horário</th>
                   <th className="pb-3 font-medium">Status</th>
                   <th className="pb-3 text-right font-medium">Ações</th>
@@ -201,7 +203,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
         <div className="rounded-2xl border bg-white p-6 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900">Pacientes recentes</h2>
+            <h2 className="text-lg font-semibold text-slate-900">{w("Pacientes recentes")}</h2>
             <Link href="/schedule" className="text-sm font-medium text-emerald-600">Ver agenda</Link>
           </div>
           <div className="flex flex-col gap-4">
@@ -218,7 +220,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </div>
             ))}
             {recentPatients.length === 0 && (
-              <p className="py-8 text-center text-sm text-slate-400">Seus pacientes recentes aparecem aqui.</p>
+              <p className="py-8 text-center text-sm text-slate-400">{w("Seus pacientes recentes aparecem aqui.")}</p>
             )}
           </div>
         </div>

@@ -19,8 +19,11 @@ import { useRouter } from "next/navigation";
 import type { ScheduleData } from "@/lib/data/schedule";
 import {
   addProcedure as addProcedureAction, addProfessional, deleteAppointment, importLocalSchedule,
-  removeProcedure, removeProfessional, saveAppointment, type ImportSummary, type ScheduleResult,
+  removeProcedure, removeProfessional, renameProfessional, saveAppointment, type ImportSummary, type ScheduleResult,
 } from "@/lib/actions/schedule";
+import { ProfessionalUpgradeCard } from "@/components/billing/upgrade-card";
+import type { PlanKey } from "@/lib/plans";
+import { useSegText } from "@/components/i18n/provider";
 
 const ROW_H = 76;
 const HOURS = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i);
@@ -47,12 +50,14 @@ export interface ScheduleApi {
 export interface ScheduleRequest { key: number; draft: Partial<ApptDraft> }
 
 export function ScheduleBoard({
-  demo = true, storageKey, initial, initialDate, sales, api, canManage = true, onlyDoctorId, onOpenPatient, request,
+  demo = true, storageKey, initial, initialDate, sales, api, canManage = true, onlyDoctorId, onOpenPatient, request, proPlan,
 }: {
+  proPlan?: { key: PlanKey; limit: number }; // limite de profissionais do plano (sem = sem limite)
   demo?: boolean; storageKey?: string; initial?: ScheduleData; initialDate?: string; sales?: AgendaSales;
   api?: ScheduleApi; canManage?: boolean; onlyDoctorId?: string; onOpenPatient?: (id: string) => void; request?: ScheduleRequest;
 }) {
   const saveAppt = api?.save ?? saveAppointment;
+  const { w } = useSegText();
   const removeAppt = api?.remove ?? deleteAppointment;
   // Três modos: demonstração (exemplos), banco (0012 aplicada) e navegador
   // (legado, enquanto a 0012 não estiver aplicada).
@@ -88,10 +93,16 @@ export function ScheduleBoard({
   }, [dbMode, router]);
 
   // Grava no banco; se o servidor recusar (ex.: horário ocupado), desfaz.
+  const [upgrade, setUpgrade] = useState(false);
   const persist = (call: () => Promise<ScheduleResult>, rollback: () => void) => {
     if (!dbMode) return;
     setSyncError(null);
-    call().then((r) => { if (!r.ok) { rollback(); setSyncError(r.error ?? "Não foi possível salvar."); } })
+    call().then((r) => {
+      if (r.ok) return;
+      rollback();
+      if (r.limit !== undefined && proPlan) setUpgrade(true);
+      else setSyncError(r.error ?? "Não foi possível salvar.");
+    })
       .catch(() => { rollback(); setSyncError("Sem conexão. A alteração não foi salva."); });
   };
   const newId = () => (dbMode ? crypto.randomUUID() : "ap" + Date.now());
@@ -166,7 +177,7 @@ export function ScheduleBoard({
   const pushAppt = (a: Appt, before: Appt[]) =>
     persist(
       () => saveAppt({
-        id: a.id, doctorId: a.doctorId, patientName: patientOf(a.patientId)?.name ?? "Paciente",
+        id: a.id, doctorId: a.doctorId, patientName: patientOf(a.patientId)?.name ?? w("Paciente"),
         procedure: a.procedure, date: a.date, start: a.start, end: a.end, status: a.status, isReturn: a.isReturn,
       }),
       () => setAppts(before),
@@ -227,10 +238,18 @@ export function ScheduleBoard({
   // ------- CRUD profissionais / procedimentos -------
   const addDoctor = (name: string) => {
     if (docs.some((d) => d.name.toLowerCase() === name.toLowerCase())) return;
+    if (proPlan && docs.length >= proPlan.limit) { setUpgrade(true); return; }
     const before = docs;
     const doc = { id: dbMode ? crypto.randomUUID() : "doc" + Date.now(), name, initials: initialsFrom(name), avatarColor: AVATAR_COLORS[docs.length % AVATAR_COLORS.length] };
     setDocs((prev) => [...prev, doc]);
     persist(() => addProfessional({ id: doc.id, name, avatarColor: doc.avatarColor }), () => setDocs(before));
+  };
+  const renameDoctor = (id: string, name: string) => {
+    const clean = name.trim();
+    if (!clean || docs.some((d) => d.id !== id && d.name.toLowerCase() === clean.toLowerCase())) return;
+    const before = docs;
+    setDocs((prev) => prev.map((d) => (d.id === id ? { ...d, name: clean, initials: initialsFrom(clean) } : d)));
+    persist(() => renameProfessional(id, clean), () => setDocs(before));
   };
   const deleteDoctor = (id: string) => {
     if (docs.length <= 1) return;
@@ -298,6 +317,7 @@ export function ScheduleBoard({
         </div>
       )}
 
+      {upgrade && proPlan && <ProfessionalUpgradeCard planKey={proPlan.key} limit={proPlan.limit} onClose={() => setUpgrade(false)} />}
       {syncError && (
         <div className="mx-4 mt-4 flex items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           <span className="flex-1">{syncError}</span>
@@ -432,6 +452,7 @@ export function ScheduleBoard({
           onDelete={modal.id ? () => deleteAppt(modal.id!) : undefined}
           onAddDoctor={canManage ? addDoctor : undefined}
           onDeleteDoctor={canManage ? deleteDoctor : undefined}
+          onRenameDoctor={canManage ? renameDoctor : undefined}
           onAddProcedure={canManage ? addProcedure : undefined}
           onDeleteProcedure={canManage ? deleteProcedure : undefined}
         />
@@ -649,6 +670,7 @@ function History({
   onEdit: (a: Appt) => void;
   onDelete: (id: string) => void;
 }) {
+  const { w } = useSegText();
   const rows = [...appts].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.start - a.start));
   const [menuId, setMenuId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -659,7 +681,7 @@ function History({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b text-left text-xs uppercase tracking-wide text-slate-400">
-              <th className="pb-3 font-medium">Data</th><th className="pb-3 font-medium">Paciente</th><th className="pb-3 font-medium">Procedimento</th><th className="pb-3 font-medium">Horário</th><th className="pb-3 font-medium">Status</th><th className="pb-3 text-right font-medium">Ações</th>
+              <th className="pb-3 font-medium">Data</th><th className="pb-3 font-medium">{w("Paciente")}</th><th className="pb-3 font-medium">Procedimento</th><th className="pb-3 font-medium">Horário</th><th className="pb-3 font-medium">Status</th><th className="pb-3 text-right font-medium">Ações</th>
             </tr>
           </thead>
           <tbody>

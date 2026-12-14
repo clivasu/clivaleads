@@ -12,6 +12,7 @@ import { answerTitle } from "@/lib/personalize";
 import { savePatient } from "@/lib/actions/patients";
 import type { PatientChartData, PatientRecord } from "@/lib/data/patients";
 import { cn } from "@/lib/utils";
+import { useSegText } from "@/components/i18n/provider";
 
 const input = "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 focus:border-emerald-400 focus:outline-none";
 const area = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-400 focus:outline-none";
@@ -51,6 +52,7 @@ function Card({ title, icon: Icon, children, action }: { title: string; icon: ty
 type Form = Omit<PatientRecord, "created_at" | "updated_at" | "lead_session_id" | "consent_at"> & { consent: boolean };
 
 export function PatientChart({ data, isNew = false }: { data: PatientChartData; isNew?: boolean }) {
+  const { w } = useSegText();
   const router = useRouter();
   const r = data.record;
   const [tab, setTab] = useState<"ficha" | "atendimentos" | "origem">(isNew ? "ficha" : "ficha");
@@ -105,7 +107,7 @@ export function PatientChart({ data, isNew = false }: { data: PatientChartData; 
 
   return (
     <div className="space-y-5 pb-24">
-      <Link href="/patients" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft className="h-4 w-4" /> Pacientes</Link>
+      <Link href="/patients" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft className="h-4 w-4" /> {w("Pacientes")}</Link>
 
       {/* Cabeçalho */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -114,12 +116,12 @@ export function PatientChart({ data, isNew = false }: { data: PatientChartData; 
             {(f.name || "?").split(" ").filter(Boolean).slice(0, 2).map((n) => n[0]).join("").toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{f.name || "Novo paciente"}</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{f.name || w("Novo paciente")}</h1>
             <p className="mt-0.5 text-sm text-slate-500">
               {[age !== null ? `${age} anos` : null, f.gender === "F" ? "Feminino" : f.gender === "M" ? "Masculino" : f.gender === "O" ? "Outro" : null,
                 f.cpf ? `CPF ${f.cpf}` : null, f.phone || null].filter(Boolean).join(" · ") || "Preencha os dados abaixo"}
             </p>
-            {!isNew && <p className="text-xs text-slate-400">Paciente desde {dt(r.created_at)}{f.source ? ` · origem: ${f.source}` : ""}</p>}
+            {!isNew && <p className="text-xs text-slate-400">{w("Paciente")} desde {dt(r.created_at)}{f.source ? ` · origem: ${f.source}` : ""}</p>}
           </div>
           {waHref && (
             <a href={waHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600">
@@ -241,7 +243,7 @@ export function PatientChart({ data, isNew = false }: { data: PatientChartData; 
             <label className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
               <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-500" checked={f.consent} onChange={(e) => set({ consent: e.target.checked })} />
               <span>
-                O paciente autorizou o registro dos dados pessoais e de saúde desta ficha para o atendimento (LGPD).
+                {w("O paciente autorizou o registro dos dados pessoais e de saúde desta ficha para o atendimento (LGPD).")}
                 {r.consent_at && f.consent && <span className="block text-xs text-slate-400">Registrado em {dt(r.consent_at)}.</span>}
               </span>
             </label>
@@ -286,7 +288,7 @@ export function PatientChart({ data, isNew = false }: { data: PatientChartData; 
       )}
 
       {tab === "origem" && (
-        <Card title="Origem do paciente" icon={Filter}>
+        <Card title={w("Origem do paciente")} icon={Filter}>
           {!data.lead ? (
             <p className="py-6 text-center text-sm text-slate-400">Não veio de um funil (ou o telefone não bate com nenhum lead).</p>
           ) : (
@@ -314,7 +316,7 @@ export function PatientChart({ data, isNew = false }: { data: PatientChartData; 
           <div className="flex items-center justify-end gap-3">
             {msg && <p role="status" className={cn("text-sm", msg.ok ? "text-emerald-600" : "text-rose-600")}>{msg.text}</p>}
             <button onClick={save} disabled={pending || !f.name.trim()} className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">
-              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {isNew ? "Cadastrar paciente" : "Salvar ficha"}
+              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {isNew ? w("Cadastrar paciente") : "Salvar ficha"}
             </button>
           </div>
         </div>

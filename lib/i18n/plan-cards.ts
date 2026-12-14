@@ -22,6 +22,8 @@ export interface PlanCardText {
   soon: string;
   selected: string;
   current: string;
+  pros: [string, string, string]; // "Agenda para 1 profissional", "Agenda para até {n} profissionais", "Profissionais sem limite na agenda"
+  upgrade: { eyebrow: string; title: string; one: string; body: string; upTo: string; unlimited: string; cta: string; later: string };
 }
 
 const pt: PlanCardText = {
@@ -52,6 +54,17 @@ const pt: PlanCardText = {
   soon: "Em breve",
   selected: "Selecionado",
   current: "Seu plano",
+  pros: ["Agenda para 1 profissional", "Agenda para até {n} profissionais", "Profissionais sem limite na agenda"],
+  upgrade: {
+    eyebrow: "Agenda com mais profissionais",
+    title: "O plano {plan} tem agenda para {n}.",
+    one: "1 profissional",
+    body: "Para abrir a agenda de outra pessoa da clínica, mude de plano. Tudo o que você já cadastrou continua do mesmo jeito.",
+    upTo: "até {n} profissionais",
+    unlimited: "profissionais sem limite",
+    cta: "Ver planos",
+    later: "Agora não",
+  },
 };
 
 const en: PlanCardText = {
@@ -82,6 +95,17 @@ const en: PlanCardText = {
   soon: "Coming soon",
   selected: "Selected",
   current: "Your plan",
+  pros: ["Calendar for 1 practitioner", "Calendar for up to {n} practitioners", "Unlimited practitioners on the calendar"],
+  upgrade: {
+    eyebrow: "Calendar with more practitioners",
+    title: "The {plan} plan has a calendar for {n}.",
+    one: "1 practitioner",
+    body: "To open a calendar for someone else at the clinic, change your plan. Everything you have already set up stays the same.",
+    upTo: "up to {n} practitioners",
+    unlimited: "unlimited practitioners",
+    cta: "See plans",
+    later: "Not now",
+  },
 };
 
 const es: PlanCardText = {
@@ -112,6 +136,17 @@ const es: PlanCardText = {
   soon: "Próximamente",
   selected: "Seleccionado",
   current: "Tu plan",
+  pros: ["Agenda para 1 profesional", "Agenda para hasta {n} profesionales", "Profesionales sin límite en la agenda"],
+  upgrade: {
+    eyebrow: "Agenda con más profesionales",
+    title: "El plan {plan} tiene agenda para {n}.",
+    one: "1 profesional",
+    body: "Para abrir la agenda de otra persona de la clínica, cambia de plan. Todo lo que ya registraste sigue igual.",
+    upTo: "hasta {n} profesionales",
+    unlimited: "profesionales sin límite",
+    cta: "Ver planes",
+    later: "Ahora no",
+  },
 };
 
 const TEXT: Record<Locale, PlanCardText> = { pt, en, es };

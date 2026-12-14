@@ -14,6 +14,8 @@ import { getBookingSettings } from "@/lib/data/booking";
 import { BookingSettingsForm, type ProcedureRow } from "@/components/settings/booking-settings-form";
 import { StaffAccessCard } from "@/components/settings/staff-access-card";
 import { getStaffAdmin } from "@/lib/data/staff";
+import { SegmentCard } from "@/components/settings/segment-card";
+import { asSegment } from "@/lib/segment";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +76,7 @@ export default async function SettingsPage() {
             />
           )}
           <OrgSettingsForm org={org} baseUrl={baseUrl} />
+          <SegmentCard initial={asSegment(org.segment)} />
           <BookingSettingsForm initial={booking.settings} procedures={procedures} available={booking.available} />
           <StaffAccessCard data={staff} baseUrl={baseUrl} />
           <ChangePasswordForm />

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { X, Plus, Trash2, Settings2, UserRound, Sparkles, AlertTriangle } from "lucide-react";
+import { X, Plus, Trash2, Settings2, UserRound, Sparkles, AlertTriangle, Pencil, Check } from "lucide-react";
 import type { Appt, Doctor, LeadPick, Patient, Procedure, Status } from "@/lib/demo-schedule";
 import { patients as demoPatients, STATUS_META, DAY_START, DAY_END, fmtHour, PROC_COLORS } from "@/lib/demo-schedule";
+import { useSegText } from "@/components/i18n/provider";
 
 export interface ApptDraft {
   id?: string;
@@ -27,7 +28,7 @@ for (let h = DAY_START; h < DAY_END; h += 0.5) slots.push(h);
 
 export function AppointmentModal({
   initial, doctors, procedures, patients = demoPatients, leads = [], onClose, onSave, onDelete,
-  onAddDoctor, onDeleteDoctor, onAddProcedure, onDeleteProcedure,
+  onAddDoctor, onDeleteDoctor, onRenameDoctor, onAddProcedure, onDeleteProcedure,
 }: {
   patients?: Patient[];
   leads?: LeadPick[];
@@ -40,10 +41,12 @@ export function AppointmentModal({
   // Sem estes (área da equipe): a lista vem pronta e não aparece "Gerenciar".
   onAddDoctor?: (name: string) => void;
   onDeleteDoctor?: (id: string) => void;
+  onRenameDoctor?: (id: string, name: string) => void;
   onAddProcedure?: (name: string, color: string) => void;
   onDeleteProcedure?: (name: string) => void;
 }) {
   const canManage = Boolean(onAddDoctor && onDeleteDoctor && onAddProcedure && onDeleteProcedure);
+  const { w } = useSegText();
   const [d, setD] = useState<ApptDraft>({
     patientName: initial.patientName ?? "",
     procedure: initial.procedure ?? procedures[0]?.name ?? "",
@@ -99,6 +102,11 @@ export function AppointmentModal({
   }, [procedures, d.procedure]);
   const ready = Boolean(d.patientName.trim()) && doctors.some((x) => x.id === d.doctorId) && procedures.some((x) => x.name === d.procedure);
   const [newDoc, setNewDoc] = useState("");
+  const [editDoc, setEditDoc] = useState<{ id: string; name: string } | null>(null);
+  const saveDocName = () => {
+    if (editDoc && editDoc.name.trim()) onRenameDoctor?.(editDoc.id, editDoc.name);
+    setEditDoc(null);
+  };
   const [newProc, setNewProc] = useState("");
   const [newProcColor, setNewProcColor] = useState(PROC_COLORS[0]);
 
@@ -125,21 +133,21 @@ export function AppointmentModal({
 
         <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
           <div className="relative mb-3">
-            <span className="mb-1 block text-xs font-medium text-slate-500">Paciente</span>
+            <span className="mb-1 block text-xs font-medium text-slate-500">{w("Paciente")}</span>
             <input
               className={inputCls}
               value={d.patientName}
               onFocus={() => setPickOpen(true)}
               onBlur={() => setTimeout(() => setPickOpen(false), 150)}
               onChange={(e) => { set({ patientName: e.target.value, patientId: undefined, leadId: undefined }); setPickOpen(true); }}
-              placeholder="Buscar paciente ou lead (nome ou telefone)"
+              placeholder={w("Buscar paciente ou lead (nome ou telefone)")}
               role="combobox" aria-expanded={pickOpen} aria-controls="appt-patient-list" aria-autocomplete="list"
             />
             {(linkedLead || linkedPatient) && (
               <div className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800">
                 {linkedLead ? <Sparkles className="h-3.5 w-3.5" /> : <UserRound className="h-3.5 w-3.5" />}
                 <span className="min-w-0 flex-1 truncate">
-                  {linkedLead ? `Lead do funil · ${linkedLead.procedure ?? "sem procedimento"} · interesse ${linkedLead.score}` : `Paciente cadastrado${linkedPatient?.phone ? ` · ${linkedPatient.phone}` : ""}`}
+                  {linkedLead ? `Lead do funil · ${linkedLead.procedure ?? "sem procedimento"} · interesse ${linkedLead.score}` : `${w("Paciente")} cadastrado${linkedPatient?.phone ? ` · ${linkedPatient.phone}` : ""}`}
                 </span>
                 {linkedPatient && linkedPatient.tags.length > 0 && <span title={linkedPatient.tags.join(" · ")} className="flex items-center gap-0.5 font-semibold text-rose-600"><AlertTriangle className="h-3.5 w-3.5" /> {linkedPatient.tags.length}</span>}
                 <button type="button" onClick={() => set({ patientId: undefined, leadId: undefined })} className="rounded p-0.5 hover:bg-emerald-100" aria-label="Desvincular"><X className="h-3 w-3" /></button>
@@ -159,7 +167,7 @@ export function AppointmentModal({
                     <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${l.score >= 61 ? "bg-emerald-50 text-emerald-700" : l.score >= 31 ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500"}`}>{l.score}</span>
                   </button>
                 ))}
-                {patientHits.length > 0 && <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Pacientes</p>}
+                {patientHits.length > 0 && <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{w("Pacientes")}</p>}
                 {patientHits.map((p) => (
                   <button key={p.id} type="button" role="option" aria-selected={d.patientId === p.id} onMouseDown={(e) => e.preventDefault()} onClick={() => pickPatient(p)}
                     className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-emerald-50">
@@ -231,7 +239,26 @@ export function AppointmentModal({
                   {doctors.map((doc) => (
                     <div key={doc.id} className="flex items-center gap-2 rounded-md bg-white px-2 py-1.5 text-sm">
                       <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${doc.avatarColor}`}>{doc.initials}</span>
-                      <span className="flex-1 truncate text-slate-700">{doc.name}</span>
+                      {editDoc?.id === doc.id ? (
+                        <>
+                          <input autoFocus value={editDoc.name} maxLength={120} aria-label="Nome do profissional"
+                            onChange={(e) => setEditDoc({ id: doc.id, name: e.target.value })}
+                            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveDocName(); } if (e.key === "Escape") { e.stopPropagation(); setEditDoc(null); } }}
+                            className="min-w-0 flex-1 rounded-md border border-emerald-300 px-2 py-0.5 text-sm text-slate-800 focus:outline-none" />
+                          <button type="button" onClick={saveDocName} disabled={!editDoc.name.trim()} className="rounded p-1 text-emerald-600 hover:bg-emerald-50 disabled:opacity-30" aria-label="Salvar nome">
+                            <Check className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="flex-1 truncate text-slate-700">{doc.name}</span>
+                          {onRenameDoctor && (
+                            <button type="button" onClick={() => setEditDoc({ id: doc.id, name: doc.name })} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={`Editar o nome de ${doc.name}`}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </>
+                      )}
                       <button type="button" onClick={() => onDeleteDoctor?.(doc.id)} disabled={doctors.length <= 1} className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30" aria-label="Remover profissional">
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

@@ -74,7 +74,9 @@ const MODEL_TAG: Record<string, "assessment" | "quiz" | "game" | "advertorial"> 
 };
 
 // Modelos por especialidade primeiro (com foto), depois os de estética.
-const MODEL_FLOWS = [...specialtyFlows, ...demoFlows];
+// Site da saúde: os modelos de beleza ficam para a página de beleza.
+const HEALTH = new Set(SPECIALTIES.filter((s) => (s.segments ?? ["saude"]).includes("saude")).map((s) => `modelo-${s.key}`));
+const MODEL_FLOWS = [...specialtyFlows.filter((f) => HEALTH.has(f.slug)), ...demoFlows];
 const SPECIALTY_TAG: Record<string, string> = Object.fromEntries(SPECIALTIES.map((s) => [`modelo-${s.key}`, s.specialty]));
 
 export function Models() {

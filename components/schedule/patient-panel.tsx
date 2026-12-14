@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
 import type { AgendaSales } from "@/lib/data/sales";
 import { SalesOfferBox } from "./sales-offer-box";
+import { useSegText } from "@/components/i18n/provider";
 
 const STATUS_ORDER: Status[] = ["registered", "confirmed", "in_progress", "done", "cancelled"];
 
@@ -25,6 +26,7 @@ export function PatientPanel({
   demo?: boolean;
   onOpenPatient?: (id: string) => void; // área da equipe: ficha dentro da própria área
 }) {
+  const { w } = useSegText();
   const colorOf = procColorOf ?? procColor;
   const color = colorOf(appt.procedure);
   const waHref = `https://wa.me/${normalizeWhatsapp(patient.phone)}?text=${encodeURIComponent(`Olá ${patient.name.split(" ")[0]}! Tudo bem?`)}`;
@@ -34,7 +36,7 @@ export function PatientPanel({
       <div className="fixed inset-0 z-40 bg-slate-900/20" onClick={onClose} />
       <aside className="fixed right-0 top-0 z-50 flex h-full w-[380px] max-w-[90vw] flex-col bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b px-5 py-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Ficha do paciente</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">{w("Ficha do paciente")}</h2>
           <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
             <X className="h-5 w-5" />
           </button>
@@ -62,7 +64,7 @@ export function PatientPanel({
             {patient.tags.map((t) => (
               <Badge key={t} className="bg-rose-50 text-rose-700"><AlertTriangle className="mr-1 inline h-3 w-3" />{t}</Badge>
             ))}
-            {patient.since && <Badge className="bg-slate-100 text-slate-500">Paciente desde {new Date(patient.since).getFullYear()}</Badge>}
+            {patient.since && <Badge className="bg-slate-100 text-slate-500">{w("Paciente")} desde {new Date(patient.since).getFullYear()}</Badge>}
           </div>
           {/^[0-9a-f-]{36}$/i.test(patient.id) && onOpenPatient && (
             <button type="button" onClick={() => onOpenPatient(patient.id)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">

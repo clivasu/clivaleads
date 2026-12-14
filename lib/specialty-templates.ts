@@ -1,15 +1,20 @@
 import type { FlowStep, PublicFlow, QuestionOption, StepConfig, StepType } from "@/lib/types";
 import { demoOrg } from "@/lib/demo-data";
 import { EXIT_DEFAULTS, GOTO_EXIT } from "@/lib/flow-logic";
+import type { Segment } from "@/lib/segment";
 
 // Modelos prontos por especialidade. As imagens ficam em public/templates/<key>/.
 // Antes/depois são ilustrativos (gerados por IA): a clínica deve trocar por
 // fotos reais, com autorização do paciente.
 
-export type SpecialtyKey = "fono" | "nutri" | "medico" | "estetica" | "enfermagem" | "fisio" | "psico";
+export type SpecialtyKey = "fono" | "nutri" | "medico" | "estetica" | "enfermagem" | "fisio" | "psico"
+  | "sobrancelha" | "cilios" | "unhas" | "cabelo" | "barba";
 
 interface SpecialtySpec {
   key: SpecialtyKey;
+  segments?: Segment[]; // onde aparece na galeria (padrão: saúde)
+  cover?: false;        // sem foto: capa na cor do modelo
+  emoji?: string;       // ícone da capa sem foto
   specialty: string;   // rótulo da galeria
   name: string;        // nome do funil criado
   procedure: string;
@@ -135,6 +140,7 @@ export const SPECIALTIES: SpecialtySpec[] = [
   },
   {
     key: "estetica",
+    segments: ["saude", "beleza"],
     specialty: "Estética",
     name: "Estética: Diagnóstico de pele",
     procedure: "Tratamento de manchas",
@@ -273,6 +279,124 @@ export const SPECIALTIES: SpecialtySpec[] = [
     exitBody: "Tudo bem. Quando se sentir pronto(a), é só voltar por aqui. Em caso de crise, ligue 188 (CVV), 24 horas.",
     final_message: "Gostaria de agendar uma primeira conversa.",
   },
+  // ---------------------------- beleza (0027) ----------------------------
+  // Sem foto própria ainda: a capa sai na cor do modelo. Sem depoimento pronto:
+  // a clínica coloca o dela (nunca inventado).
+  {
+    key: "sobrancelha",
+    segments: ["beleza"], cover: false, emoji: "✨",
+    specialty: "Sobrancelha",
+    name: "Sobrancelha: Design ideal para o seu rosto",
+    procedure: "Design de sobrancelhas",
+    description: "Descobre o que a cliente quer na sobrancelha e indica design, henna ou micropigmentação.",
+    accent: "#a16207",
+    hero: { title: "Descubra a sobrancelha ideal para o seu rosto", subtitle: "Responda em 1 minuto e receba a indicação de design pelo WhatsApp.", button: "Começar" },
+    goal: { title: "O que você quer na sua sobrancelha?", options: ["Mais preenchida", "Mais alinhada", "Corrigir falhas", "Durar mais tempo"], emojis: ["🌿", "📐", "🩹", "⏳"] },
+    pains: { title: "O que acontece hoje com a sua sobrancelha?", options: ["Tem falhas", "Uma é diferente da outra", "Preencho todo dia com lápis", "Cresce rápido e perde o formato", "Nunca fiz design"] },
+    rating: { title: "O quanto isso incomoda no dia a dia?", low: "Pouco", high: "Muito" },
+    chart: {
+      axis: ["0%", "Sem formato", "> 75%", "100%"],
+      callout: "**Atenção:** a sobrancelha certa muda o **desenho do olhar**",
+      warning: "⭕ **Tirar fio sem medir:** pode deixar falhas que demoram meses para crescer.",
+      message: "Com o design medido para o seu rosto, a manutenção fica simples.",
+    },
+    interest: { title: "Quer agendar o seu design?", yes: "Sim, quero agendar", soon: "Quero saber valores primeiro" },
+    whatsapp: { title: "Sua indicação está pronta", body: "Envie para o estúdio e receba a sugestão de design para você.", button: "Falar com o estúdio" },
+    exitBody: "Sem problema! Quando quiser cuidar da sua sobrancelha, volte por aqui. 💛",
+    final_message: "Quero agendar o design da minha sobrancelha.",
+  },
+  {
+    key: "cilios",
+    segments: ["beleza"], cover: false, emoji: "👁️",
+    specialty: "Cílios",
+    name: "Cílios: Extensão ou lash lifting",
+    procedure: "Extensão de cílios",
+    description: "Ajuda a cliente a escolher entre fio a fio, volume e lash lifting, e já pergunta da manutenção.",
+    accent: "#7c3aed",
+    hero: { title: "Qual efeito de cílios combina com você?", subtitle: "Responda rapidinho e receba a indicação de técnica pelo WhatsApp.", button: "Descobrir meu efeito" },
+    goal: { title: "Que olhar você quer?", options: ["Natural, do dia a dia", "Marcado, com volume", "Curvar os meus fios", "Ainda não sei"], emojis: ["🌸", "🖤", "🌀", "🤔"] },
+    pains: { title: "Como é a sua rotina com os cílios?", options: ["Uso rímel todo dia", "Meus cílios são curtos", "Já fiz extensão antes", "Tenho olhos sensíveis", "Quero acordar pronta"] },
+    rating: { title: "O quanto você quer acordar sem maquiagem nos olhos?", low: "Pouco", high: "Muito" },
+    chart: {
+      axis: ["0%", "Sem efeito", "> 75%", "100%"],
+      callout: "**Dica:** a técnica certa depende do **formato do seu olho**",
+      warning: "⭕ **Fio pesado demais:** pode enfraquecer os cílios naturais.",
+      message: "Com a técnica e a manutenção certas, o efeito dura semanas.",
+    },
+    interest: { title: "Quer agendar a sua aplicação?", yes: "Sim, quero agendar", soon: "Quero saber valores primeiro" },
+    whatsapp: { title: "Sua indicação está pronta", body: "Envie para a lash designer e receba a técnica indicada para você.", button: "Falar com a lash designer" },
+    exitBody: "Sem problema! Quando quiser cuidar dos seus cílios, volte por aqui. 💜",
+    final_message: "Quero agendar a aplicação de cílios.",
+  },
+  {
+    key: "unhas",
+    segments: ["beleza"], cover: false, emoji: "💅",
+    specialty: "Unhas",
+    name: "Unhas: Alongamento e manutenção",
+    procedure: "Alongamento de unhas",
+    description: "Descobre o que a cliente quer nas unhas e indica alongamento, banho de gel ou esmaltação.",
+    accent: "#e11d48",
+    hero: { title: "Unhas lindas por mais tempo", subtitle: "Responda em 1 minuto e receba a indicação do serviço ideal.", button: "Começar" },
+    goal: { title: "O que você quer para as suas unhas?", options: ["Alongar", "Fortalecer", "Esmaltação que dure", "Pé e mão completos"], emojis: ["💅", "💪", "✨", "🦶"] },
+    pains: { title: "O que acontece hoje com as suas unhas?", options: ["Quebram fácil", "Descascam em poucos dias", "Roo as unhas", "Não tenho tempo de ir toda semana", "Nunca fiz alongamento"] },
+    rating: { title: "O quanto isso incomoda você?", low: "Pouco", high: "Muito" },
+    chart: {
+      axis: ["0%", "Unhas frágeis", "> 75%", "100%"],
+      callout: "**Atenção:** unha bonita começa pela **saúde da unha**",
+      warning: "⭕ **Lixar errado ou tirar o gel em casa:** enfraquece a unha natural.",
+      message: "Com a técnica certa e a manutenção em dia, o resultado dura semanas.",
+    },
+    interest: { title: "Quer agendar o seu horário?", yes: "Sim, quero agendar", soon: "Quero saber valores primeiro" },
+    whatsapp: { title: "Sua indicação está pronta", body: "Envie para o estúdio e receba a sugestão de serviço para você.", button: "Falar com o estúdio" },
+    exitBody: "Sem problema! Quando quiser cuidar das suas unhas, volte por aqui. 💅",
+    final_message: "Quero agendar um horário para as unhas.",
+  },
+  {
+    key: "cabelo",
+    segments: ["beleza"], cover: false, emoji: "💇",
+    specialty: "Cabelo",
+    name: "Cabelo: Diagnóstico capilar",
+    procedure: "Tratamento capilar",
+    description: "Faz um diagnóstico rápido do cabelo e indica tratamento, corte ou coloração.",
+    accent: "#0f766e",
+    hero: { title: "Descubra o que o seu cabelo está pedindo", subtitle: "Faça o diagnóstico rápido e receba a indicação pelo WhatsApp.", button: "Fazer diagnóstico" },
+    goal: { title: "O que você mais quer no seu cabelo?", options: ["Mais brilho e maciez", "Parar o frizz", "Mudar a cor", "Recuperar os fios"], emojis: ["✨", "🌬️", "🎨", "🩹"] },
+    pains: { title: "Como está o seu cabelo hoje?", options: ["Ressecado", "Com pontas duplas", "Caindo mais que o normal", "Já fiz química", "Uso chapinha ou secador todo dia"] },
+    rating: { title: "O quanto isso afeta a sua autoestima?", low: "Pouco", high: "Muito" },
+    chart: {
+      axis: ["0%", "Fios danificados", "> 75%", "100%"],
+      callout: "**Atenção:** o nível ideal de **saúde dos fios** é a partir de 75%",
+      warning: "⭕ **Química sem cuidado:** quebra os fios e tira o brilho.",
+      message: "Com o cronograma certo, o cabelo responde em poucas semanas.",
+    },
+    interest: { title: "Quer agendar o seu horário?", yes: "Sim, quero agendar", soon: "Quero saber valores primeiro" },
+    whatsapp: { title: "Seu diagnóstico está pronto", body: "Envie para o salão e receba a indicação de tratamento para você.", button: "Falar com o salão" },
+    exitBody: "Sem problema! Quando quiser cuidar do seu cabelo, volte por aqui. 💚",
+    final_message: "Quero agendar um horário no salão.",
+  },
+  {
+    key: "barba",
+    segments: ["beleza"], cover: false, emoji: "🧔",
+    specialty: "Barbearia",
+    name: "Barbearia: Corte e barba",
+    procedure: "Corte e barba",
+    description: "Descobre o estilo que o cliente quer e já indica corte, barba ou os dois.",
+    accent: "#1e293b",
+    hero: { title: "Qual corte e barba combinam com você?", subtitle: "Responda em 1 minuto e já saia com o horário marcado.", button: "Começar" },
+    goal: { title: "O que você quer fazer?", options: ["Só o corte", "Só a barba", "Corte e barba", "Mudar o visual"], emojis: ["✂️", "🧔", "💈", "🔥"] },
+    pains: { title: "O que acontece hoje?", options: ["A barba cresce falhada", "O corte perde a forma rápido", "Não acho horário", "Quero um estilo novo", "Tenho pele sensível na barba"] },
+    rating: { title: "O quanto você quer resolver isso logo?", low: "Sem pressa", high: "Para já" },
+    chart: {
+      axis: ["0%", "Sem estilo", "> 75%", "100%"],
+      callout: "**Dica:** o corte certo depende do **formato do rosto**",
+      warning: "⭕ **Ficar muito tempo sem manutenção:** o corte perde o desenho.",
+      message: "Com a manutenção em dia, o visual fica sempre alinhado.",
+    },
+    interest: { title: "Quer marcar o seu horário?", yes: "Sim, quero marcar", soon: "Quero saber valores primeiro" },
+    whatsapp: { title: "Tudo certo", body: "Envie para a barbearia e escolha o melhor horário para você.", button: "Falar com a barbearia" },
+    exitBody: "Sem problema! Quando quiser dar um tapa no visual, volte por aqui. 💈",
+    final_message: "Quero marcar um horário na barbearia.",
+  },
 ];
 
 const slugify = (t: string) =>
@@ -290,10 +414,9 @@ export function buildSpecialtySteps(spec: SpecialtySpec, flowId = ""): FlowStep[
       title: spec.hero.title,
       subtitle: spec.hero.subtitle,
       button_label: spec.hero.button,
-      image_url: img("cover"),
-      overlay_color: "#0b1220",
-      overlay_opacity: 55,
-      overlay_dir: "bottom",
+      ...(spec.cover === false
+        ? { overlay_color: spec.accent, overlay_opacity: 88, overlay_dir: "diagonal" as const }
+        : { image_url: img("cover"), overlay_color: "#0b1220", overlay_opacity: 55, overlay_dir: "bottom" as const }),
       hero_height: "md",
       text_align: "left",
       text_light: true,
@@ -381,6 +504,11 @@ export function buildSpecialtySteps(spec: SpecialtySpec, flowId = ""): FlowStep[
   }));
 }
 
+// Modelos da galeria para o segmento da clínica.
+export function specialtiesFor(segment: Segment): SpecialtySpec[] {
+  return SPECIALTIES.filter((s) => (s.segments ?? ["saude"]).includes(segment));
+}
+
 export function getSpecialty(key: string): SpecialtySpec | undefined {
   return SPECIALTIES.find((s) => s.key === key);
 }
@@ -395,7 +523,7 @@ export const specialtyFlows: PublicFlow[] = SPECIALTIES.map((spec, i) => {
     slug: `modelo-${spec.key}`,
     procedure: spec.procedure,
     description: spec.description,
-    cover_image_url: `/templates/${spec.key}/cover.webp`,
+    cover_image_url: spec.cover === false ? null : `/templates/${spec.key}/cover.webp`,
     status: "published",
     whatsapp_number: demoOrg.whatsapp_number,
     final_message: spec.final_message,
