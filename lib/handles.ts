@@ -7,7 +7,7 @@ export const RESERVED_HANDLES = new Set([
   "schedule", "settings", "admin", "new", "builder", "assinar", "bio",
   "templates", "brand", "_next", "favicon.ico", "icon.png", "apple-icon.png",
   "www", "app", "suporte", "ajuda", "help", "blog", "planos", "auth", "redefinir-senha", "equipe",
-  "pt", "en", "es",
+  "pt", "en", "es", "beleza", "beauty", "belleza",
 ]);
 
 // Links oficiais da marca: só a conta oficial da Cliva pode usar.

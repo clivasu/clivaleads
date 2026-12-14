@@ -12,6 +12,8 @@ import { PLANS } from "@/lib/plans";
 import { currencyForLocale } from "@/lib/currency";
 import { PlanCard } from "@/components/billing/plan-card";
 import { planCardText } from "@/lib/i18n/plan-cards";
+import { segDict, type Segment } from "@/lib/segment";
+import { BEAUTY_PATH } from "@/lib/i18n/site/beauty";
 import { useVisitorCurrency } from "@/components/landing/use-currency";
 import { useSite } from "@/components/landing/site-i18n";
 
@@ -48,11 +50,12 @@ export function Comparison() {
 /* ============================ PLANOS ============================ */
 const COMMON_ICONS = [CalendarDays, Network, Sparkles, Link2, Code2, Download];
 
-export function Pricing() {
+// segment "beleza": os cards falam de clientes (página /beleza).
+export function Pricing({ segment = "saude", signupQuery = "" }: { segment?: Segment; signupQuery?: string }) {
   const { lang, s } = useSite();
-  const pr = s.pricing;
+  const pr = segDict(s.pricing, segment);
   const currency = useVisitorCurrency(currencyForLocale(lang));
-  const pc = planCardText(lang);
+  const pc = segDict(planCardText(lang), segment);
   const COMUM = COMMON_ICONS.map((icon, i) => ({ icon, l: pr.common[i] }));
   return (
     <div>
@@ -61,7 +64,7 @@ export function Pricing() {
           <Reveal key={p.key} delay={i * 0.07} className="h-full">
             <PlanCard plan={p} text={pc} currency={currency} locale={lang}
               footer={
-                <Link href={`/login?cadastro=1&plano=${p.key}`}
+                <Link href={`/login?cadastro=1&plano=${p.key}${signupQuery}`}
                   className={cn("group flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-medium", p.key === "inicial" ? "lx-btn-pearl" : "lx-btn")}>
                   {pr.cta} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                 </Link>
@@ -143,7 +146,7 @@ export function FinalCta() {
 }
 
 export function Footer() {
-  const { s } = useSite();
+  const { lang, s } = useSite();
   const ft = s.footer;
   const links = s.nav.links;
   return (
@@ -154,7 +157,7 @@ export function Footer() {
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-ink-soft">{ft.tagline}</p>
         </div>
         {[
-          { t: ft.product, l: [[links[0], "#produto"], [links[1], "#ecossistema"], [links[2], "#funis"], [links[3], "#planos"]] },
+          { t: ft.product, l: [[links[0], "#produto"], [links[1], "#ecossistema"], [links[2], "#funis"], [links[3], "#planos"], [ft.beauty, BEAUTY_PATH[lang]]] },
           { t: ft.account, l: [[ft.login, "/login"], [ft.signup, "/login?cadastro=1"]] },
           { t: ft.contact, l: [["suporte@cliva.app", "mailto:suporte@cliva.app"], [ft.faq, "#faq"]] },
         ].map((c) => (

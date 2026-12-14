@@ -239,6 +239,7 @@ export const siteEs: SiteDict = {
   },
   footer: {
     tagline: "Preatención, agenda y ventas para clínicas de salud y estética.",
+    beauty: "Cliva para belleza",
     product: "Producto",
     account: "Cuenta",
     contact: "Contacto",
