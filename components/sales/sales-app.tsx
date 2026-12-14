@@ -3,17 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { CircleHelp, History, LayoutGrid, Pause, Play } from "lucide-react";
+import { CircleHelp, History, LayoutGrid, Pause, Play, X } from "lucide-react";
 import * as A from "@/lib/actions/sales";
 import { ALL_TEMPLATES, RULE_META, bridgePlan } from "@/lib/sales/config";
 import { buildModel, dayOfYmd, metrics, period, stepOf, ymdOf, type Ev, type Model, type PeriodKey } from "@/lib/sales/engine";
 import { goalView, proView, teamView } from "@/lib/sales/insights";
 import type { OfferKind, SalesData, SalesFunnel } from "@/lib/sales/types";
-import { Board, hudText, type BoardHandle, type Hop } from "./board";
+import { AI_COLOR, Board, hudText, type BoardHandle, type Hop } from "./board";
 import { Dashboard, DashboardStrip } from "./dashboard";
 import { FollowupQueue, RulesList } from "./followup-queue";
 import { FunnelEditor, FunnelOnboarding } from "./funnel-editor";
 import { Inspector, Panel, type SalesApi } from "./inspector";
+import { AiChat, AiChatCtx } from "./ai-chat";
 import { layout } from "./layout";
 import { Replay } from "./replay";
 import { FunnelFocus } from "./focus";
@@ -37,20 +38,29 @@ const PERIODS: { k: PeriodKey; label: string }[] = [
 ];
 
 // Caminho de um evento no quadro, para a bolinha animada do "ao vivo".
-function hopsFor(model: Model, e: Pick<Ev, "f" | "k" | "n" | "a" | "s" | "to">): Hop[] {
+// O que a IA do WhatsApp fez sai do card da IA e segue pela seta roxa até o funil.
+function hopsFor(model: Model, e: Pick<Ev, "f" | "k" | "n" | "a" | "s" | "to" | "sl">): Hop[] {
   const f = model.byId.get(e.f); if (!f) return [];
   const c = f.id, kinds = (["up", "ds1", "ds2"] as OfferKind[]).filter((k) => stepOf(f, k));
   const at = (k: string) => `${c}:${k}`;
+  const byAi = model.ai.on && !!e.sl && model.ai.ids.has(e.sl);
+  const fromAi: Hop[] = byAi ? [["ai", at("entry")]] : [];
+  const chain = (i: number): Hop[] => { const h: Hop[] = [[at("entry"), at(kinds[0])]]; for (let j = 0; j < i; j++) h.push([at(kinds[j]), at(kinds[j + 1])]); return h; };
   switch (e.k) {
-    case "entry": return [[at(`src:${e.s}`), at("entry")]];
-    case "return": return [[at("ret"), at("entry")]];
+    case "entry": return byAi ? fromAi : [[at(`src:${e.s}`), at("entry")]];
+    case "return": return byAi ? fromAi : [[at("ret"), at("entry")]];
+    case "direct": { const i = kinds.indexOf(e.n as OfferKind); return i < 0 ? fromAi : [...fromAi, ...chain(i), [at(kinds[i]), at("posfu")]]; }
+    case "fu": return e.n === "ia" ? [["ai", at("entry")]] : [];
+    case "deal": { // IA fechou: sai do card da IA e, no funil completo, segue até o pacote
+      if (!model.ai.on) return [];
+      return e.n === "full" && kinds[0] ? [["ai", at("entry")], [at("entry"), at(kinds[0])]] : [["ai", at("entry")]];
+    }
     case "reason": return [[at("reason"), at("tag")], [at("tag"), at("wait")]];
     case "bridge": return [[at("ret"), at("bridge")], [at("bridge"), `${e.to}:entry`]];
     case "planjoin": return [[at("ret"), "plan"]];
     case "offer": {
       const i = kinds.indexOf(e.n as OfferKind); if (i < 0) return [];
-      const h: Hop[] = [[at("entry"), at(kinds[0])]];
-      for (let j = 0; j < i; j++) h.push([at(kinds[j]), at(kinds[j + 1])]);
+      const h: Hop[] = [...fromAi, ...chain(i)];
       h.push(e.a ? [at(kinds[i]), at("posfu")] : [at(kinds[i]), kinds[i + 1] ? at(kinds[i + 1]) : at("reason")]);
       return h;
     }
@@ -153,6 +163,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
           return null;
         },
         saveGoal: async (g) => { setData((d) => ({ ...d, goal: g })); return null; },
+        aiChat: async (id) => data.ai?.convs?.find((c) => c.id === id)?.messages ?? [],
       };
     }
     return {
@@ -164,9 +175,10 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
       endMember: (id) => run(A.endPlanMember(id)),
       logFollowup: (patientId, patientName, rule, sellerId) => run(A.logFollowup({ patientId, patientName, rule, sellerId })),
       saveSeller: (x) => run(A.saveSeller({ id: x.id || undefined, name: x.name, kind: x.kind, role: x.role, commissionPct: x.commissionPct, monthlyCost: x.monthlyCost, color: x.color, active: x.active })),
+      aiChat: async (id) => { const r = await A.getAiConversation(id); return r.ok ? r.data ?? [] : r.error ?? "erro"; },
       saveGoal: (g) => run(A.saveGoal(g)),
     };
-  }, [local, model.today, run, data.teamReady]);
+  }, [local, model.today, run, data.teamReady, data.ai?.convs]);
 
   // Tour: abre sozinho quando a pessoa escolhe um modelo (no funil novo) e pelo botão Como funciona.
   const [tour, setTour] = useState<string | null>(null);
@@ -233,6 +245,14 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") setPicker(false); };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, [picker]);
+  // Conversa da IA aberta (de qualquer aba): continua atualizando com o ao vivo.
+  const [chatId, setChatId] = useState<string | null>(null);
+  const chatConv = chatId ? model.ai.convs.find((c) => c.id === chatId) ?? null : null;
+  useEffect(() => {
+    if (!chatId) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setChatId(null); };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, [chatId]);
   const busy = !!(sel || rulesOpen || editor || picker || teamEd || goalEd || tour);
   // Atualiza do servidor a cada 30 s (pausa com painel aberto para não apagar o que está sendo editado).
   useEffect(() => {
@@ -245,14 +265,14 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
   const seen = useRef<Set<string> | null>(null);
   useEffect(() => {
     const sig = (e: Ev) => `${e.p}|${e.k}|${e.n}|${e.f}|${e.a ? 1 : 0}`;
-    const todays = model.ev.filter((e) => e.d === model.today);
+    const todays = [...model.ev, ...model.ai.deals].filter((e) => e.d === model.today);
     if (!seen.current) { seen.current = new Set(todays.map(sig)); return; }
     const fresh = todays.filter((e) => !seen.current!.has(sig(e)));
     fresh.forEach((e) => seen.current!.add(sig(e)));
     if (!live || tab !== "quadro") return;
     fresh.slice(0, 8).forEach((e, i) => {
       const who = model.people.get(e.p);
-      setTimeout(() => board.current?.animate(hopsFor(model, e), who?.name ?? "", model.byId.get(e.f)?.color ?? "#0d9488"), i * 700);
+      setTimeout(() => board.current?.animate(hopsFor(model, e), who?.name ?? "", e.k === "deal" ? AI_COLOR : model.byId.get(e.f)?.color ?? "#0d9488"), i * 700);
     });
   }, [model, live, tab]);
 
@@ -303,6 +323,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
   );
 
   return (
+    <AiChatCtx.Provider value={setChatId}>
     <div className="space-y-4">
       {!data.available && (
         <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -399,8 +420,22 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
       {teamEd && <TeamEditor team={data.team ?? []} onSave={async (x) => { const e = await api.saveSeller(x); if (!e) say("Equipe salva"); return e; }} onClose={() => setTeamEd(false)} />}
       {goalEd && <GoalEditor goal={data.goal ?? null} today={model.today} onSave={async (g) => { const e = await api.saveGoal(g); if (!e) say(g ? "Meta salva" : "Meta removida"); return e; }} onClose={() => setGoalEd(false)} />}
 
+      {chatConv && createPortal(
+        <aside role="dialog" aria-modal="false" aria-label={t.ecoAi.title}
+          className="fixed bottom-3 right-3 top-3 z-[58] flex w-[min(440px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl max-md:left-3 max-md:top-auto max-md:max-h-[80%]">
+          <div className="flex items-center justify-between gap-3 border-b px-5 py-3">
+            <b className="text-base text-slate-900">{t.ecoAi.title}</b>
+            <button type="button" onClick={() => setChatId(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Fechar"><X className="h-5 w-5" /></button>
+          </div>
+          <div className="flex-1 overflow-y-auto px-5 py-4">
+            <AiChat key={chatConv.id} conv={chatConv} model={model} load={api.aiChat} live={live && !local} />
+          </div>
+        </aside>,
+        document.body,
+      )}
       {toast && createPortal(<div role="status" className="fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg md:bottom-6">{toast}</div>, document.body)}
     </div>
+    </AiChatCtx.Provider>
   );
 }
 

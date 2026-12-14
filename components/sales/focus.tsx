@@ -8,6 +8,7 @@ import { REASON_KEY } from "@/lib/i18n/app/eco-focus";
 import { fmt } from "@/lib/i18n/config";
 import { initials } from "@/lib/sales/config";
 import { DAY, brl, stepOf, type Ev, type Metrics, type Model, type Period, type PeriodKey } from "@/lib/sales/engine";
+import { AiChatLink, useConvByPerson } from "./ai-chat";
 import { OUTCOMES, journeys, matchesOf, procOf, type Journey, type Outcome } from "@/lib/sales/focus";
 import type { OfferKind, RuleKey, SalesFunnel } from "@/lib/sales/types";
 
@@ -284,6 +285,7 @@ function Person({ j, model, p, f }: { j: Journey; model: Model; p: Period; f: Sa
   const [past, setPast] = useState(false);
   const name = j.name || T.ev.patient;
   const evs = past ? j.ev : j.ev.filter((e) => e.d >= p.from);
+  const conv = useConvByPerson(model).get(j.p);
   return (
     <li className="rounded-2xl ring-1 ring-slate-200">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={fmt(T.journeys.open, { name })}
@@ -305,6 +307,7 @@ function Person({ j, model, p, f }: { j: Journey; model: Model; p: Period; f: Sa
       </button>
       {open && (
         <div className="border-t border-slate-100 px-3 pb-3 pt-2">
+          {conv && <div className="mb-2 flex"><AiChatLink conv={conv} /></div>}
           <p className={`mb-2 text-xs sm:hidden ${j.next != null ? "text-teal-700" : "text-slate-400"}`}>{j.next != null ? fmt(T.journeys.next, { date: day(j.next) }) : T.journeys.noNext}</p>
           {j.before > 0 && (
             <button type="button" onClick={() => setPast((v) => !v)} className="mb-2 text-xs font-semibold text-teal-700 hover:underline">

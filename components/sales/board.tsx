@@ -6,7 +6,7 @@ import { useI18n } from "@/components/i18n/provider";
 import type { AppDict } from "@/lib/i18n/app";
 import { fmt } from "@/lib/i18n/config";
 import { PLAN_COLOR, initials } from "@/lib/sales/config";
-import { brl, nodeStat, num, type Metrics, type Model } from "@/lib/sales/engine";
+import { brl, kbrl, nodeStat, num, type Metrics, type Model } from "@/lib/sales/engine";
 import { CARD_TYPE, CardBody, cardTitle } from "./cards";
 import { geom, layout, laneY, LANE_H, LANE_W, LANE_X, pointAt, type BoardEdge, type BoardNode, type Geom } from "./layout";
 import s from "./sales.module.css";
@@ -17,8 +17,9 @@ import s from "./sales.module.css";
 export type Hop = [string, string];
 export interface BoardHandle { animate: (hops: Hop[], name: string, color: string) => void; fit: () => void; focus: (id: string) => void }
 
-const EDGE_CLASS: Record<BoardEdge["k"], string> = { flow: s.eFlow, bridge0: s.eFlow, yes: s.eYes, no: s.eNo, reheat: s.eReheat, loop: s.eLoop, bridge: s.eBridge, plan: s.ePlan };
-const MARK: Record<string, string> = { flow: "#94a3b8", yes: "#059669", no: "#e11d48", ora: "#ea580c", loop: "#0d9488", plan: PLAN_COLOR };
+const EDGE_CLASS: Record<BoardEdge["k"], string> = { flow: s.eFlow, bridge0: s.eFlow, yes: s.eYes, no: s.eNo, reheat: s.eReheat, loop: s.eLoop, bridge: s.eBridge, plan: s.ePlan, ai: s.eAi };
+export const AI_COLOR = "#7c3aed";
+const MARK: Record<string, string> = { flow: "#94a3b8", yes: "#059669", no: "#e11d48", ora: "#ea580c", loop: "#0d9488", plan: PLAN_COLOR, ai: AI_COLOR };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const REDUCED = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -90,11 +91,12 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
     const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
     ro.observe(el);
     // Abre mostrando a primeira faixa inteira (no celular, o começo do funil).
-    const W = el.clientWidth, H = el.clientHeight;
+    // Com a IA do WhatsApp (Elite), o card dela entra na primeira vista, à esquerda.
+    const W = el.clientWidth, H = el.clientHeight, left = model.ai.on ? -680 : LANE_X;
     if (W < 700) setV({ z: 0.42, x: 24, y: 24 });
-    else { const z = clamp(Math.min(W / (LANE_W + 120), H / (LANE_H * 1.25)), 0.3, 0.85); setV({ z, x: 40 - LANE_X * z, y: 30 }); }
+    else { const z = clamp(Math.min(W / (LANE_X + LANE_W - left + 120), H / (LANE_H * 1.25)), 0.3, 0.85); setV({ z, x: 40 - left * z, y: 30 }); }
     return () => ro.disconnect();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoomAt = (k: number, cx: number, cy: number) => setV((v) => {
     const nz = clamp(v.z * k, 0.15, 2.5), wx = (cx - v.x) / v.z, wy = (cy - v.y) / v.z;
@@ -237,10 +239,11 @@ export const Board = forwardRef<BoardHandle, Props>(function Board(
     else if (e.lab === "ret") { v = st(`${f}:ret`).n; t = `${num(v)} retornos`; }
     else if (e.lab === "bridge") { v = st(`${f}:bridge`).n; t = `${num(v)} para ${(model.byId.get(nm.get(e.from)?.to ?? "")?.name ?? "").replace(/^Funil\s+/i, "")}`; }
     else if (e.lab === "plan") { v = m.pjf[f] ?? 0; t = `${num(v)} no plano`; }
+    else if (e.lab === "ai") { const to = e.to.split(":")[0], x = m.ai.byF[to]; v = x?.n ?? 0; t = `IA vendeu ${num(v)} · ${kbrl(x?.v ?? 0)}`; }
     return v > 0 ? t : "";
   };
-  const markOf = (e: BoardEdge) => (e.k === "bridge" ? `f-${e.to.split(":")[0]}` : e.k === "yes" ? "yes" : e.k === "no" ? "no" : e.k === "reheat" ? "ora" : e.k === "loop" ? "loop" : e.k === "plan" ? "plan" : "flow");
-  const lineColor = (e: BoardEdge) => (e.k === "yes" ? MARK.yes : e.k === "no" ? MARK.no : e.k === "reheat" ? MARK.ora : e.k === "loop" ? MARK.loop : e.k === "plan" ? MARK.plan : e.k === "bridge" ? model.byId.get(e.to.split(":")[0])?.color ?? MARK.flow : "#566473");
+  const markOf = (e: BoardEdge) => (e.k === "bridge" ? `f-${e.to.split(":")[0]}` : e.k === "yes" ? "yes" : e.k === "no" ? "no" : e.k === "reheat" ? "ora" : e.k === "loop" ? "loop" : e.k === "plan" ? "plan" : e.k === "ai" ? "ai" : "flow");
+  const lineColor = (e: BoardEdge) => (e.k === "yes" ? MARK.yes : e.k === "no" ? MARK.no : e.k === "reheat" ? MARK.ora : e.k === "loop" ? MARK.loop : e.k === "plan" ? MARK.plan : e.k === "ai" ? MARK.ai : e.k === "bridge" ? model.byId.get(e.to.split(":")[0])?.color ?? MARK.flow : "#566473");
   const ruleOff = (n: BoardNode) => {
     const r = n.t === "cap" ? n.rule : n.t === "wait" ? "reheat" : n.t === "ret" ? "ret" : n.t === "bridge" ? "bridge" : n.t === "plan" ? "plan" : null;
     return r ? model.rules[r]?.enabled === false : false;

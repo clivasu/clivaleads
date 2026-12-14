@@ -1,13 +1,14 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, CircleHelp, Clock, Crown, DoorOpen, Droplet, Footprints, Link2, MessageCircle, PersonStanding, Repeat, Sparkles, Syringe, Tag, Users, Camera, Hexagon, Circle } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Bot, CircleHelp, Clock, Crown, DoorOpen, Droplet, Footprints, Link2, MessageCircle, PersonStanding, Repeat, Sparkles, Syringe, Tag, Users, Camera, Hexagon, Circle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { BRIDGE_SOURCE, PLAN_COLOR, RULE_META, STEP_CODE, STEP_LABEL, fillMsg, initials, sourceStyle } from "@/lib/sales/config";
+import { BRIDGE_SOURCE, PLAN_COLOR, RULE_META, STEP_CODE, STEP_LABEL, fillMsg, firstName, initials, sourceStyle } from "@/lib/sales/config";
+import { fmt } from "@/lib/i18n/config";
 import { brl, kbrl, nodeStat, num, pct, stepOf, type Metrics, type Model } from "@/lib/sales/engine";
 import type { SalesFunnel } from "@/lib/sales/types";
 import type { BoardNode } from "./layout";
 import s from "./sales.module.css";
-import { useSegText } from "@/components/i18n/provider";
+import { useI18n, useSegText } from "@/components/i18n/provider";
 
 // Card ID: o cartão de cada etapa do ecossistema, com pulseira de identificação.
 
@@ -21,6 +22,7 @@ export function funnelGlyph(f?: SalesFunnel): LucideIcon {
 
 export function cardId(n: BoardNode, model: Model): string {
   if (n.t === "plan") return "PLN·01";
+  if (n.t === "ai") return "IA·01";
   const f = n.f ? model.byId.get(n.f) : undefined;
   const code = f?.code ?? "CLV";
   const m: Partial<Record<BoardNode["t"], string>> = { reason: "M", tag: "T", wait: "W", ret: "R", bridge: "P", score: "S" };
@@ -41,14 +43,27 @@ export function cardTitle(n: BoardNode, model: Model): string {
     case "ret": return "Convite de retorno";
     case "bridge": return `Ponte para o ${model.byId.get(n.to!)?.name ?? "funil vizinho"}`;
     case "plan": return model.plan.name;
+    case "ai": return "IA do WhatsApp";
     case "src": return n.s ?? "";
     case "score": return `Placar do ${f?.name ?? "funil"}`;
   }
 }
 
 export const CARD_TYPE: Record<BoardNode["t"], string> = {
-  ficha: "Procedimento", cap: "Follow-up", wait: "Espera", tag: "Etiqueta", reason: "Motivo do não", ret: "Retorno", bridge: "Ponte", plan: "Plano", src: "Origem", score: "Placar",
+  ficha: "Procedimento", cap: "Follow-up", wait: "Espera", tag: "Etiqueta", reason: "Motivo do não", ret: "Retorno", bridge: "Ponte", plan: "Plano", src: "Origem", score: "Placar", ai: "Atendimento com IA",
 };
+
+// Quem vendeu a etapa no período: IA do WhatsApp e equipe (pessoas).
+export function SoldBy({ id, m, ai }: { id: string; m: Metrics | null; ai: boolean }) {
+  const b = m?.by[id];
+  if (!ai && !b?.eq) return null;
+  return (
+    <div className={s.by}>
+      {ai && <span className={s.byAi} title={b?.iaV ? `${brl(b.iaV)} vendidos pela IA` : undefined}><Bot size={13} />IA {num(b?.ia ?? 0)}</span>}
+      <span className={s.byEq} title={b?.eqV ? `${brl(b.eqV)} vendidos pela equipe` : undefined}><Users size={13} />Equipe {num(b?.eq ?? 0)}</span>
+    </div>
+  );
+}
 
 function Ring({ r }: { r: number }) {
   const L = 2 * Math.PI * 19;
@@ -93,6 +108,7 @@ function SourceGlyph({ name }: { name: string }) {
 
 export function CardBody({ n, model, m, periodLabel }: { n: BoardNode; model: Model; m: Metrics | null; periodLabel: string }) {
   const { w } = useSegText();
+  const { t } = useI18n();
   const f = n.f ? model.byId.get(n.f) : undefined;
   const x = nodeStat(m, n.id);
   const fc = f?.color ?? "#0d9488";
@@ -106,17 +122,22 @@ export function CardBody({ n, model, m, periodLabel }: { n: BoardNode; model: Mo
       const c = hot ? "var(--hot)" : fc;
       const RoleIcon = n.step === "entry" ? DoorOpen : n.step === "up" ? ArrowUpRight : ArrowDownRight;
       const retN = nodeStat(m, `${f.id}:ret`).n;
+      const here = model.inClinic.filter((h) => h.node === n.id); // em atendimento agora nesta etapa
       return (
         <div className={`${s.fi} ${hot ? s.hot : ""}`} style={{ ["--c" as string]: c }}>
           <div className={s.wb}>
             <span className={s.gi}><Glyph size={15} /></span>
             <span className={s.role}><RoleIcon size={14} />{STEP_LABEL[n.step!]}</span>
             <span className={s.bc} />
-            <span className={s.cid}>{cardId(n, model)}</span>
+            {here.length ? <span className={s.here} title={here.map((h) => model.people.get(h.p)?.name ?? "").join(", ")}><i />{here.length === 1
+              ? fmt(t.ecoAi.hereNow, { name: firstName(model.people.get(here[0].p)?.name ?? "") })
+              : fmt(t.ecoAi.hereMore, { n: here.length })}</span>
+              : <span className={s.cid}>{cardId(n, model)}</span>}
           </div>
           <div className={s.fb}>
             <div className={s.ft}>{st.procedure}</div>
             <div className={s.fp}><b>{brl(st.price)}</b> · {num(st.minutes)} min · margem {brl(st.price - st.cost)}</div>
+            <SoldBy id={n.id} m={m} ai={model.ai.on} />
             <div className={s.fm}>
               {n.step === "entry"
                 ? <><div className={s.big}>{num(x.n)}</div><div className={s.fx}><b>entradas</b><span>{num(retN)} retornos</span></div></>
@@ -184,6 +205,26 @@ export function CardBody({ n, model, m, periodLabel }: { n: BoardNode; model: Mo
           <span><b style={{ fontSize: 15 }}>{brl(m?.mrr ?? 0)}</b> por mês</span>
         </div>
       );
+    case "ai": {
+      const a = m?.ai;
+      const A = t.ecoAi;
+      return (
+        <div className={s.ai}>
+          <div className={s.aih}><i><Bot size={22} /></i><span><b>IA do WhatsApp</b><span>Agendamento, vendas e follow-up · {periodLabel}</span></span></div>
+          <div className={s.aib}>
+            <div className={`${s.aiv} ${s.big}`}><span>Vendeu</span><strong>{kbrl(a?.v ?? 0)}</strong></div>
+            <div className={s.aiv}><span>{A.closedCell}</span><strong>{num(a?.closed ?? 0)}</strong></div>
+            <div className={s.aiv}><span>Conversas novas</span><strong>{num(a?.leads ?? 0)}</strong></div>
+            <div className={s.aiv}><span>Horários marcados</span><strong>{num(a?.books ?? 0)}</strong></div>
+            <div className={s.aiv}><span>Follow-ups</span><strong>{num(a?.fu ?? 0)}</strong></div>
+          </div>
+          <div className={s.ailive}>
+            <span className={model.ai.chatting.length ? s.on : undefined}><i />{num(model.ai.chatting.length)} {A.boardLive}</span>
+            <span className={model.inClinic.length ? s.on : undefined}><i />{num(model.inClinic.length)} {A.boardClinic}</span>
+          </div>
+        </div>
+      );
+    }
     case "src": {
       const st = sourceStyle(n.s ?? "");
       return (

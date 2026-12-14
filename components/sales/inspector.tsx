@@ -4,11 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import { CircleHelp, MessageCircle, Pencil, X } from "lucide-react";
 import { BRIDGE_SOURCE, REASON_MSG, REASON_TIPS, RULE_META, STEP_LABEL, fillMsg, firstName, initials } from "@/lib/sales/config";
 import { brl, dLab, dayOfYmd, nodeStat, num, pct, stepOf, type Metrics, type Model } from "@/lib/sales/engine";
-import type { PlanConfig, RuleConfig, RuleKey, SalesFunnel, SalesGoal, SalesSeller } from "@/lib/sales/types";
+import type { AiMsg, PlanConfig, RuleConfig, RuleKey, SalesFunnel, SalesGoal, SalesSeller } from "@/lib/sales/types";
 import { normalizeWhatsapp } from "@/lib/whatsapp";
 import { cardId, cardTitle, CARD_TYPE } from "./cards";
 import type { BoardNode } from "./layout";
 import { useSegText } from "@/components/i18n/provider";
+import { AiChatLink, AiDeals, AiNow, useAiChat, useConvByPerson } from "./ai-chat";
 
 export interface SalesApi {
   saveFunnel: (f: SalesFunnel) => Promise<string | null>; // erro ou null
@@ -20,6 +21,7 @@ export interface SalesApi {
   logFollowup: (patientId: string | null, patientName: string, rule: RuleKey, sellerId?: string | null) => Promise<string | null>;
   saveSeller: (s: SalesSeller) => Promise<string | null>;
   saveGoal: (g: SalesGoal | null) => Promise<string | null>;
+  aiChat: (id: string) => Promise<AiMsg[] | string>; // mensagens ou erro
 }
 
 export const waLink = (phone: string, text: string) => `https://wa.me/${normalizeWhatsapp(phone)}?text=${encodeURIComponent(text)}`;
@@ -90,6 +92,7 @@ export function RuleForm({ rule, canEdit, api, compact }: { rule: RuleConfig; ca
 
 function PeopleList({ model, rec, ctx }: { model: Model; rec: { p: string; d: number; a?: boolean; r?: string }[]; ctx: (r: { p: string; d: number; a?: boolean; r?: string }) => { status: string; msg: string } }) {
   const { w } = useSegText();
+  const convs = useConvByPerson(model);
   if (!rec.length) return <p className="text-sm text-slate-500">{w("Nenhuma paciente nesta etapa no período.")}</p>;
   const list = [...rec].reverse().slice(0, 6);
   return (
@@ -97,10 +100,12 @@ function PeopleList({ model, rec, ctx }: { model: Model; rec: { p: string; d: nu
       {list.map((r, i) => {
         const who = model.people.get(r.p); if (!who) return null;
         const c = ctx(r);
+        const conv = convs.get(r.p);
         return (
           <li key={`${r.p}-${i}`} className="flex items-center gap-3 py-2.5">
             <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white">{initials(who.name)}</span>
             <div className="min-w-0 flex-1"><b className="block truncate text-sm text-slate-900">{who.name}</b><span className="text-xs text-slate-500">{dLab(r.d)} · {c.status}</span></div>
+            <AiChatLink conv={conv} />
             <a href={waLink(who.phone, c.msg)} target="_blank" rel="noreferrer" className="flex flex-none items-center gap-1 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
               <MessageCircle className="h-3.5 w-3.5" />WhatsApp
             </a>
@@ -115,9 +120,10 @@ export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, 
   node: BoardNode; model: Model; m: Metrics | null; periodLabel: string; canEdit: boolean; api: SalesApi; onClose: () => void; onEditFunnel: (id: string) => void;
 }) {
   const { w } = useSegText();
+  const openChat = useAiChat();
   const f = node.f ? model.byId.get(node.f) : undefined;
   const x = nodeStat(m, node.id);
-  const color = node.t === "plan" ? "#d97706" : f?.color ?? "#0d9488";
+  const color = node.t === "plan" ? "#d97706" : node.t === "ai" ? "#7c3aed" : f?.color ?? "#0d9488";
   const nm = (p: string) => firstName(model.people.get(p)?.name ?? "");
   const title = (
     <>
@@ -227,6 +233,33 @@ export function Inspector({ node, model, m, periodLabel, canEdit, api, onClose, 
     case "plan":
       body = <PlanBox model={model} m={m} canEdit={canEdit} api={api} />;
       break;
+    case "ai": {
+      const a = m?.ai;
+      const rows = model.funnels.map((fu) => ({ fu, x: a?.byF[fu.id] ?? { n: 0, v: 0 } })).sort((p, q) => q.x.v - p.x.v);
+      let eqV = 0, eqN = 0;
+      for (const k in m?.by ?? {}) { eqV += m!.by[k].eqV; eqN += m!.by[k].eq; }
+      body = (
+        <>
+          <Stats items={[["Vendeu", brl(a?.v ?? 0)], ["Fechou no WhatsApp", `${num(a?.closed ?? 0)} · ${brl(a?.closedV ?? 0)}`], ["Conversas novas", num(a?.leads ?? 0)], ["Horários marcados", num(a?.books ?? 0)], ["Follow-ups", `${num(a?.fu ?? 0)}${a?.fu ? ` · ${num(a.fuBack)} voltaram` : ""}`], ["Chamou a equipe", num(a?.help ?? 0)]]} />
+          {openChat && <AiNow model={model} onOpen={openChat} />}
+          {openChat && <AiDeals model={model} onOpen={openChat} />}
+          <h4 className="mb-2 mt-5 text-sm font-bold text-slate-900">Em cada funil</h4>
+          <ul className="space-y-1.5">
+            {rows.map(({ fu, x }) => (
+              <li key={fu.id} className="flex items-center gap-2 text-sm">
+                <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: fu.color }} />
+                <span className="min-w-0 flex-1 truncate text-slate-700">{fu.name}</span>
+                <span className="tabular-nums text-slate-500">{num(x.n)}</span>
+                <b className="w-24 text-right tabular-nums text-slate-900">{brl(x.v)}</b>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">No mesmo período, a equipe vendeu <b className="text-slate-900">{brl(eqV)}</b> em {num(eqN)} procedimentos. Cada card de procedimento mostra quanto veio da IA e quanto da equipe.</p>
+          <p className="mt-3 text-sm text-slate-600">A IA marca direto na Agenda e, se o paciente cancela pelo WhatsApp, ela tira o horário da Agenda. Conta como venda da IA o horário que ela marcou e o paciente fez.</p>
+        </>
+      );
+      break;
+    }
     case "src": {
       const so = m?.src[node.s ?? ""];
       body = (

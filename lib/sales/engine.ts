@@ -1,5 +1,5 @@
 import { BRIDGE_SOURCE, NO_SOURCE, REASON_MSG, REASON_TIPS, RULE_META, defaultRules, fillMsg, firstName, normProc } from "./config";
-import type { FollowupLog, OfferKind, PlanConfig, PlanMember, RuleConfig, RuleKey, SalesData, SalesFunnel, SalesGoal, SalesPro, SalesSeller, SalesStep, StepKind } from "./types";
+import type { AiConv, FollowupLog, OfferKind, PlanConfig, PlanMember, RuleConfig, RuleKey, SalesData, SalesFunnel, SalesGoal, SalesPro, SalesSeller, SalesStep, StepKind } from "./types";
 
 // Motor do ecossistema de funis: transforma agenda, ofertas, plano e envios
 // em eventos por dia e calcula os números de qualquer período.
@@ -25,7 +25,8 @@ export const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho
 export const dLab = (d: number) => { const s = ymdOf(d); return `${Number(s.slice(8, 10))} ${MONTHS[Number(s.slice(5, 7)) - 1].slice(0, 3)}`; };
 export const mLab = (mi: number) => `${MONTHS[mi % 12].slice(0, 3)} ${String(Math.floor(mi / 12)).slice(2)}`;
 
-export type EvKind = "entry" | "return" | "direct" | "visit" | "offer" | "reason" | "fu" | "bridge" | "planjoin" | "plan" | "planend";
+// "deal": a IA fechou no WhatsApp (só em model.ai.deals; o faturamento vem da agenda e das ofertas).
+export type EvKind = "entry" | "return" | "direct" | "visit" | "offer" | "reason" | "fu" | "bridge" | "planjoin" | "plan" | "planend" | "deal";
 export interface Ev {
   d: number;
   t?: number;     // hora exata (ms), quando houver: usada para reviver o dia
@@ -71,6 +72,15 @@ export interface Model {
   pros: SalesPro[];
   goal: SalesGoal | null;
   books: { d: number; sl: string; p: string; pr: string }[]; // horários marcados pela equipe (dia em que marcou)
+  ai: {
+    on: boolean; ids: Set<string>; leads: number[]; help: number[]; // IA do WhatsApp (Elite)
+    convs: AiConv[];       // conversas até agora (as que ainda não começaram ficam de fora)
+    deals: Ev[];           // cada fechamento da IA, na hora em que fechou (fora de ev: não é faturamento)
+    chatting: AiConv[];    // conversando agora
+    best: { d: number; n: number } | null; // dia com mais fechamentos
+  };
+  // Agora na clínica: horário em atendimento e o card do funil onde a paciente está.
+  inClinic: { p: string; node: string | null; procedure: string; f: string }[];
   booked: Map<number, number>; // mês → valor da agenda já marcada (atendimentos futuros)
   bookedN: Map<number, number>; // mês → horários futuros marcados
 }
@@ -120,11 +130,18 @@ export function buildModel(data: SalesData): Model {
   const appts = [...data.appts].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const apptPro = new Map<string, string>();
   const books: Model["books"] = [];
+  const inClinic: Model["inClinic"] = [];
   const booked = new Map<number, number>(), bookedN = new Map<number, number>();
   for (const a of appts) {
-    const t = Date.parse(a.at), d = dayOf(a.at), p = person(a.patientId, a.patientName), pr = a.professionalId ?? "";
+    const t = Date.parse(a.at), d = dayOf(a.at), p = person(a.patientId, a.patientName), pr = a.professionalId ?? "", sl = a.bookedBy ?? "";
     if (pr) apptPro.set(a.id, pr);
     if (a.status === "cancelled") { if (t <= now && d >= today - 3) cancelled.push({ p, d, procedure: a.procedure }); continue; }
+    // na clínica agora: começou e ainda não terminou (sem o fim, vale o "em atendimento")
+    const end = a.end ? Date.parse(a.end) : NaN;
+    if (d === today && t <= now && a.status !== "done" && (Number.isFinite(end) ? now < end : a.status === "in_progress")) {
+      const fm = pm.get(normProc(a.procedure));
+      inClinic.push({ p, node: fm ? `${fm.f}:${fm.k}` : null, procedure: a.procedure, f: fm?.f ?? "" });
+    }
     if (a.bookedBy && a.createdAt) { const bd = dayOf(a.createdAt); if (bd <= today) books.push({ d: bd, sl: a.bookedBy, p, pr }); }
     if (t > now) {
       if (!future.has(p)) future.set(p, d);
@@ -154,9 +171,9 @@ export function buildModel(data: SalesData): Model {
         fs.push(f.id); funnelsOf.set(p, fs);
         const s = bridged ? BRIDGE_SOURCE : src;
         entrySrc.set(`${p}|${f.id}`, s);
-        ev.push({ d, t, p, f: f.id, k: "entry", n: "entry", v: st.price, c: st.cost, m: st.minutes, s, pr });
+        ev.push({ d, t, p, f: f.id, k: "entry", n: "entry", v: st.price, c: st.cost, m: st.minutes, s, pr, sl });
       } else {
-        ev.push({ d, t, p, f: f.id, k: "return", n: "ret", v: st.price, c: st.cost, m: st.minutes, s: entrySrc.get(`${p}|${f.id}`) ?? src, pr });
+        ev.push({ d, t, p, f: f.id, k: "return", n: "ret", v: st.price, c: st.cost, m: st.minutes, s: entrySrc.get(`${p}|${f.id}`) ?? src, pr, sl });
       }
     } else {
       const hit = acc.get(`${p}|${f.id}|${m.k}`)?.find((x) => !x.used && x.d <= d && x.d >= d - 180);
@@ -164,7 +181,7 @@ export function buildModel(data: SalesData): Model {
       if (hit || a.isReturn) { if (hit) hit.used = true; ev.push({ d, t, p, f: f.id, k: "visit", n: "visit", v: 0, c: 0, m: 0, s: src, pr }); }
       else {
         if (!fs.includes(f.id)) { fs.push(f.id); funnelsOf.set(p, fs); entrySrc.set(`${p}|${f.id}`, src); }
-        ev.push({ d, t, p, f: f.id, k: "direct", n: m.k, a: true, v: st.price, c: st.cost, m: st.minutes, s: entrySrc.get(`${p}|${f.id}`) ?? src, pr });
+        ev.push({ d, t, p, f: f.id, k: "direct", n: m.k, a: true, v: st.price, c: st.cost, m: st.minutes, s: entrySrc.get(`${p}|${f.id}`) ?? src, pr, sl });
       }
     }
     lastFunnel.set(p, f.id);
@@ -188,7 +205,7 @@ export function buildModel(data: SalesData): Model {
   for (const l of data.followups as FollowupLog[]) {
     const p = person(l.patientId, l.patientName), d = dayOf(l.at), t = Date.parse(l.at);
     if (Date.parse(l.at) > now) continue; // envio agendado para depois
-    logs.push({ p, rule: l.rule, d });
+    if (l.rule !== "ia") logs.push({ p, rule: l.rule, d }); // o follow-up da IA não entra nas regras da clínica
     const back = (visits.get(p) ?? []).some((v) => v > d && v <= d + 30);
     ev.push({ d, t, p, f: lastFunnel.get(p) ?? funnelsOf.get(p)?.[0] ?? "", k: "fu", n: l.rule, a: back, v: 0, c: 0, m: 0, s: people.get(p)!.source, sl: l.sellerId ?? "" });
   }
@@ -228,6 +245,37 @@ export function buildModel(data: SalesData): Model {
     unmatched: [...unmatched.entries()].map(([procedure, n]) => ({ procedure, n })).sort((a, b) => b.n - a.n),
     topSources,
     team: data.team ?? [], pros: data.pros ?? [], goal: data.goal ?? null, books, booked, bookedN,
+    ai: aiOf(data, now, today, person, lastFunnel, funnelsOf, byId),
+    inClinic,
+  };
+}
+
+// Conversas da IA: o que já começou, quem está conversando agora e cada fechamento na hora certa.
+function aiOf(data: SalesData, now: number, today: number, person: (id: string | null, name: string) => string,
+  lastFunnel: Map<string, string>, funnelsOf: Map<string, string[]>, byId: Map<string, SalesFunnel>): Model["ai"] {
+  const team = data.team ?? [];
+  const ids = new Set(team.filter((x) => x.kind === "ai").map((x) => x.id));
+  const seller = team.find((x) => x.kind === "ai" && x.active)?.id ?? [...ids][0] ?? "";
+  const convs = (data.ai?.convs ?? []).filter((c) => Date.parse(c.start) <= now).map((c): AiConv => {
+    if (c.end && Date.parse(c.end) <= now) return c;
+    // ainda conversando: sem desfecho nem valor até fechar
+    return { ...c, outcome: "open", end: null, deal: null, value: 0, messages: c.messages?.filter((m) => Date.parse(m.t) <= now) };
+  }).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const deals: Ev[] = [];
+  const perDay = new Map<number, number>();
+  for (const c of convs) {
+    if (c.outcome !== "closed" || !c.end) continue;
+    const p = person(c.patientId, c.patientName), d = dayOf(c.end);
+    const f = c.funnelId && byId.has(c.funnelId) ? c.funnelId : lastFunnel.get(p) ?? funnelsOf.get(p)?.[0] ?? "";
+    deals.push({ d, t: Date.parse(c.end), p, f, k: "deal", n: c.kind ?? "single", v: c.value, c: 0, m: 0, s: c.channel ?? "", sl: seller, r: c.deal ?? undefined });
+    perDay.set(d, (perDay.get(d) ?? 0) + 1);
+  }
+  let best: Model["ai"]["best"] = null;
+  for (const [d, n] of perDay) if (!best || n > best.n || (n === best.n && d > best.d)) best = { d, n };
+  return {
+    on: Boolean(data.ai?.on), ids,
+    leads: (data.ai?.leads ?? []).map(dayOf).filter((d) => d <= today), help: (data.ai?.help ?? []).map(dayOf).filter((d) => d <= today),
+    convs, deals, chatting: convs.filter((c) => c.outcome === "open"), best,
   };
 }
 
@@ -273,6 +321,10 @@ export interface ProStat { n: number; pts: Set<string>; rev: number; cost: numbe
 // Por pessoa da equipe: ofertas, vendas, follow-ups, horários marcados e pacientes atendidas.
 export interface SelStat { offers: number; acc: number; sold: number; soldCost: number; viaFu: number; fu: number; fuBack: number; books: number; touch: Set<string> }
 export const emptySel = (): SelStat => ({ offers: 0, acc: 0, sold: 0, soldCost: 0, viaFu: 0, fu: 0, fuBack: 0, books: 0, touch: new Set() });
+// Quem vendeu cada etapa: a IA do WhatsApp, uma pessoa da equipe ou sem registro (o paciente marcou sozinho).
+export interface ByStat { ia: number; iaV: number; eq: number; eqV: number }
+// A IA do WhatsApp no período: conversas novas, horários marcados, vendas e follow-ups.
+export interface AiStat { leads: number; books: number; n: number; v: number; fu: number; fuBack: number; help: number; byF: Record<string, { n: number; v: number }>; closed: number; closedV: number; full: number; bridge: number; lost: number }
 
 export interface Life { p: string; first: number; last: number; prod: Set<string>; spent: number; days: Set<number>; plan: boolean; f: string; reason: string | null }
 export interface Metrics {
@@ -291,6 +343,8 @@ export interface Metrics {
   single: Life[]; gone: Life[]; elig: Life[]; opp: number;
   pro: Record<string, ProStat>;
   sel: Record<string, SelStat>;
+  by: Record<string, ByStat>; // por card (f:entry, f:up…)
+  ai: AiStat;
 }
 
 const Z = (n: number) => new Array<number>(n).fill(0);
@@ -301,7 +355,18 @@ export function metrics(model: Model, from: number, to: number): Metrics {
     from, to, B, rev: 0, cost: 0, min: 0, profit: 0, ph: 0, ticket: 0, pts: 0, newp: 0, ret: 0, retRate: 0, retp: new Set(), act: new Set(),
     node: {}, F: {}, reasons: {}, src: {}, br: {}, pjf: {}, planJoin: 0, planRev: 0, planC: 0, planM: 0, planPh: 0, planActive: 0, mrr: 0,
     ser: { rev: Z(B.n), profit: Z(B.n), min: Z(B.n), plan: Z(B.n), pts: [] }, life: new Map(), single: [], gone: [], elig: [], opp: 0,
-    pro: {}, sel: {},
+    pro: {}, sel: {}, by: {},
+    ai: { leads: 0, books: 0, n: 0, v: 0, fu: 0, fuBack: 0, help: 0, byF: {}, closed: 0, closedV: 0, full: 0, bridge: 0, lost: 0 },
+  };
+  const isAi = (sl?: string) => !!sl && model.ai.ids.has(sl);
+  // Venda feita: entrada, venda direta ou oferta aceita. Marca no card quem vendeu.
+  const sold = (e: Ev) => {
+    if (!e.sl || !e.f) return;
+    const k = `${e.f}:${e.k === "entry" ? "entry" : e.n}`, B = r.by[k] ?? (r.by[k] = { ia: 0, iaV: 0, eq: 0, eqV: 0 });
+    if (isAi(e.sl)) {
+      B.ia++; B.iaV += e.v; r.ai.n++; r.ai.v += e.v;
+      const x = r.ai.byF[e.f] ?? (r.ai.byF[e.f] = { n: 0, v: 0 }); x.n++; x.v += e.v;
+    } else { B.eq++; B.eqV += e.v; }
   };
   const proS = (k: string) => r.pro[k] ?? (r.pro[k] = { n: 0, pts: new Set(), rev: 0, cost: 0, min: 0, offers: 0, acc: 0, ent: 0 });
   const selS = (k: string) => r.sel[k] ?? (r.sel[k] = emptySel());
@@ -350,6 +415,8 @@ export function metrics(model: Model, from: number, to: number): Metrics {
       const so = srcO(e.s); so.v += e.v; so.c += e.c;
       r.act.add(e.p); ptsB[b].add(e.p);
     }
+    if (e.k === "entry" || e.k === "direct" || (e.k === "offer" && e.a)) sold(e);
+    if (e.k === "fu" && e.n === "ia") { r.ai.fu++; if (e.a) r.ai.fuBack++; continue; }
     switch (e.k) {
       case "entry": {
         if (F) F.ent++;
@@ -373,7 +440,11 @@ export function metrics(model: Model, from: number, to: number): Metrics {
       case "plan": r.retp.add(e.p); break;
     }
   }
-  for (const bk of model.books) if (bk.d >= from && bk.d < to) { const S = selS(bk.sl); S.books++; S.touch.add(`${bk.p}|${bk.d}`); }
+  for (const bk of model.books) if (bk.d >= from && bk.d < to) { const S = selS(bk.sl); S.books++; S.touch.add(`${bk.p}|${bk.d}`); if (isAi(bk.sl)) r.ai.books++; }
+  for (const d of model.ai.leads) if (d >= from && d < to) r.ai.leads++;
+  for (const e of model.ai.deals) if (e.d >= from && e.d < to) { r.ai.closed++; r.ai.closedV += e.v; if (e.n === "full") r.ai.full++; if (e.n === "bridge") r.ai.bridge++; }
+  for (const c of model.ai.convs) if (c.outcome === "lost" && c.end) { const d = dayOf(c.end); if (d >= from && d < to) r.ai.lost++; }
+  for (const d of model.ai.help) if (d >= from && d < to) r.ai.help++;
   r.ser.pts = ptsB.map((s) => s.size);
   r.profit = r.rev - r.cost; r.pts = r.act.size; r.ph = r.min ? r.profit / (r.min / 60) : 0; r.ticket = r.pts ? r.rev / r.pts : 0;
   for (const f of model.funnels) {
