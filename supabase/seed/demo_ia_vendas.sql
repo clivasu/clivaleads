@@ -27,49 +27,63 @@
 -- Telefones e pessoas são inventados: não envie mensagens para eles.
 
 -- ---------------------------------------------------------------- ajudantes
-create or replace function pg_temp.brl(v numeric) returns text language sql immutable as $$
+do $main$
+declare
+  v_email text := 'clivasuporte@gmail.com';
+  v_org uuid; v_lia uuid; v_now timestamptz := now();
+  v_first text[] := array['Ana','Beatriz','Camila','Daniela','Eduarda','Fernanda','Gabriela','Helena','Isabela','Juliana',
+    'Larissa','Letícia','Mariana','Natália','Patrícia','Rafaela','Sabrina','Tatiana','Vanessa','Yasmin','Aline','Bruna',
+    'Carolina','Débora','Elaine','Flávia','Giovanna','Heloísa','Ingrid','Jéssica','Karina','Lívia','Luana','Manuela',
+    'Nicole','Paula','Renata','Sara','Thaís','Valéria','Vitória','Amanda','Bianca','Cláudia','Denise','Érica',
+    'Lucas','Bruno','Thiago','Gustavo','Felipe','Marcelo','Rodrigo','Eduardo'];
+  v_last text[] := array['Silva','Santos','Oliveira','Souza','Lima','Pereira','Costa','Rodrigues','Almeida','Nascimento',
+    'Carvalho','Araújo','Ribeiro','Gomes','Martins','Rocha','Barbosa','Melo','Cardoso','Teixeira','Moreira','Correia'];
+  v_srcs text[] := array['Instagram','Instagram','Instagram','Instagram','Facebook','Facebook','Google','Google','Indicação','WhatsApp'];
+  v_fid uuid[] := '{}'; v_pro uuid[] := '{}'; v_code text[] := array['EMA','PRO','DER','VAS','GER'];
+  v_ent text[] := '{}'; v_entp numeric[] := '{}';
+  d date; n int; nfull int; nbridge int; nsingle int; nlead int;
+  w0 timestamptz; w1 timestamptz; slots timestamptz[]; kinds text[]; i int; k int; j int;
+  t timestamptz; t0 timestamptz; m jsonb; done_ok boolean;
+  o record; a record; ex record; b record; p record; s record; tx record; se record;
+  v_fi int; v_fy int; v_name text; v_firstn text; v_src text; v_obr text; v_ses timestamptz[]; v_list text; v_val numeric;
+  v_alt timestamptz; v_kindtxt text; v_deal text; v_obj int; v_exec timestamptz; v_dur int; v_appt uuid; v_e timestamptz;
+  v_prevp text; v_pkg text; v_price numeric; v_step text; v_days int; r float8; v_conv uuid;
+  v_aid uuid; v_astart timestamptz;
+  v_offer uuid; v_pid uuid; v_fun uuid; v_entry uuid; v_execid uuid;
+  c_full int := 0; c_bridge int := 0; c_single int := 0; c_lead int := 0; c_flip int := 0;
+begin
+  -- Preparo: funções de apoio e textos. Ficam dentro deste bloco porque o SQL
+  -- Editor do Supabase não garante a mesma sessão de um comando para o outro.
+  execute $prep$create or replace function pg_temp.brl(v numeric) returns text language sql immutable as $$
   select 'R$ ' || regexp_replace(round(v)::bigint::text, '(\d)(?=(\d{3})+$)', '\1.', 'g')
-$$;
-
--- "9h" ou "9h30"
-create or replace function pg_temp.hora(ts timestamptz) returns text language sql stable as $$
+$$ $prep$;
+  execute $prep$create or replace function pg_temp.hora(ts timestamptz) returns text language sql stable as $$
   select extract(hour from ts at time zone 'America/Sao_Paulo')::int || 'h' ||
          case when extract(minute from ts at time zone 'America/Sao_Paulo')::int = 0 then ''
               else lpad(extract(minute from ts at time zone 'America/Sao_Paulo')::int::text, 2, '0') end
-$$;
-
--- "ter 16/12 às 9h"
-create or replace function pg_temp.quando(ts timestamptz) returns text language sql stable as $$
+$$ $prep$;
+  execute $prep$create or replace function pg_temp.quando(ts timestamptz) returns text language sql stable as $$
   select (array['dom','seg','ter','qua','qui','sex','sáb'])[extract(dow from ts at time zone 'America/Sao_Paulo')::int + 1] || ' ' ||
          to_char(ts at time zone 'America/Sao_Paulo', 'DD/MM') || ' às ' || pg_temp.hora(ts)
-$$;
-
--- "terça, 16/12"
-create or replace function pg_temp.dia(ts timestamptz) returns text language sql stable as $$
+$$ $prep$;
+  execute $prep$create or replace function pg_temp.dia(ts timestamptz) returns text language sql stable as $$
   select (array['domingo','segunda','terça','quarta','quinta','sexta','sábado'])[extract(dow from ts at time zone 'America/Sao_Paulo')::int + 1] || ', ' ||
          to_char(ts at time zone 'America/Sao_Paulo', 'DD/MM')
-$$;
-
-create or replace function pg_temp.pick(a text[]) returns text language sql volatile as $$
+$$ $prep$;
+  execute $prep$create or replace function pg_temp.pick(a text[]) returns text language sql volatile as $$
   select a[1 + floor(random() * array_length(a, 1))::int]
-$$;
-
-create or replace function pg_temp.msg(m jsonb, f text, t timestamptz, x text) returns jsonb language sql stable as $$
+$$ $prep$;
+  execute $prep$create or replace function pg_temp.msg(m jsonb, f text, t timestamptz, x text) returns jsonb language sql stable as $$
   select m || jsonb_build_array(jsonb_build_object('f', f, 't', t, 'x', x))
-$$;
-
--- Outro horário para oferecer junto: dia seguinte útil, em outra hora.
-create or replace function pg_temp.outro(ts timestamptz) returns timestamptz language sql stable as $$
+$$ $prep$;
+  execute $prep$create or replace function pg_temp.outro(ts timestamptz) returns timestamptz language sql stable as $$
   select (((ts at time zone 'America/Sao_Paulo')::date
           + case when extract(dow from ts at time zone 'America/Sao_Paulo') in (5) then 3
                  when extract(dow from ts at time zone 'America/Sao_Paulo') in (6) then 2 else 1 end)
           + make_interval(hours => 8 + ((extract(hour from ts at time zone 'America/Sao_Paulo')::int + 2) % 9)))
          at time zone 'America/Sao_Paulo'
-$$;
-
--- Horário livre do profissional (sem bater com a agenda): almoço 12h-13h e
--- 18h-20h de segunda a sexta, sábado das 13h às 17h. Começa no dia de "depois".
-create or replace function pg_temp.livre(p_org uuid, p_pro uuid, p_after timestamptz, p_dur int) returns timestamptz
+$$ $prep$;
+  execute $prep$create or replace function pg_temp.livre(p_org uuid, p_pro uuid, p_after timestamptz, p_dur int) returns timestamptz
 language plpgsql volatile as $$
 declare d date; w record; s timestamptz; v_vivo boolean := pg_temp.vivo();
 begin
@@ -100,21 +114,13 @@ begin
     end loop;
   end loop;
   return null;
-end $$;
-
-
--- ------------------------------------------------- ao vivo (fila do futuro)
--- Com o ao vivo ligado (demo_ao_vivo.sql), o que acontece depois de agora fica
--- na fila do esquema cliva_demo e entra no painel na hora certa (drip_at).
--- Estas funções mexem na linha onde ela estiver, e o que a IA marca para
--- depois de agora vai para a fila, para aparecer só na hora da conversa.
-create or replace function pg_temp.vivo() returns boolean language plpgsql stable as $$
+end $$ $prep$;
+  execute $prep$create or replace function pg_temp.vivo() returns boolean language plpgsql stable as $$
 begin
   if to_regclass('cliva_demo.cfg') is null or to_regclass('cliva_demo.appts') is null then return false; end if;
   return exists (select 1 from cliva_demo.cfg);
-end $$;
-
-create or replace function pg_temp.para_fila(p_tab text, p_fila text, p_id uuid, p_drip timestamptz) returns void language plpgsql as $$
+end $$ $prep$;
+  execute $prep$create or replace function pg_temp.para_fila(p_tab text, p_fila text, p_id uuid, p_drip timestamptz) returns void language plpgsql as $$
 declare v_cols text;
 begin
   select string_agg(quote_ident(c.column_name), ', ' order by c.ordinal_position) into v_cols
@@ -123,18 +129,15 @@ begin
     and exists (select 1 from information_schema.columns x where x.table_schema = 'public' and x.table_name = p_tab and x.column_name = c.column_name);
   execute format('insert into cliva_demo.%I (%s, drip_at, tries) select %s, $2, 0 from public.%I where id = $1', p_fila, v_cols, v_cols, p_tab) using p_id, p_drip;
   execute format('delete from public.%I where id = $1', p_tab) using p_id;
-end $$;
-
-create or replace function pg_temp.na_fila(p_fila text, p_id uuid) returns timestamptz language plpgsql as $$
+end $$ $prep$;
+  execute $prep$create or replace function pg_temp.na_fila(p_fila text, p_id uuid) returns timestamptz language plpgsql as $$
 declare v timestamptz;
 begin
   if p_id is null or not pg_temp.vivo() then return null; end if;
   execute format('select drip_at from cliva_demo.%I where id = $1', p_fila) into v using p_id;
   return v;
-end $$;
-
--- Horário marcado pela IA: quem marcou e quando.
-create or replace function pg_temp.marcar(p_id uuid, p_by uuid, p_quando timestamptz) returns void language plpgsql as $$
+end $$ $prep$;
+  execute $prep$create or replace function pg_temp.marcar(p_id uuid, p_by uuid, p_quando timestamptz) returns void language plpgsql as $$
 declare v_at timestamptz;
 begin
   update public.schedule_appointments set booked_by = p_by, created_at = least(starts_at - interval '1 hour', p_quando)
@@ -148,10 +151,8 @@ begin
       drip_at = greatest(least(a.starts_at - interval '1 hour', p_quando), coalesce(pg_temp.na_fila('patients', a.patient_id), '-infinity'::timestamptz))
     where a.id = p_id;
   end if;
-end $$;
-
--- Tudo o que a paciente tem marcado a partir de um horário passa a ser da IA.
-create or replace function pg_temp.marcar_desde(p_org uuid, p_pid uuid, p_from timestamptz, p_by uuid, p_quando timestamptz) returns void language plpgsql as $$
+end $$ $prep$;
+  execute $prep$create or replace function pg_temp.marcar_desde(p_org uuid, p_pid uuid, p_from timestamptz, p_by uuid, p_quando timestamptz) returns void language plpgsql as $$
 declare r record;
 begin
   for r in select id from public.schedule_appointments where organization_id = p_org and patient_id = p_pid and starts_at >= p_from loop
@@ -162,10 +163,8 @@ begin
       perform pg_temp.marcar(r.id, p_by, p_quando);
     end loop;
   end if;
-end $$;
-
--- Datas marcadas da paciente a partir de um horário (agenda e fila).
-create or replace function pg_temp.datas(p_org uuid, p_pid uuid, p_from timestamptz) returns timestamptz[] language plpgsql as $$
+end $$ $prep$;
+  execute $prep$create or replace function pg_temp.datas(p_org uuid, p_pid uuid, p_from timestamptz) returns timestamptz[] language plpgsql as $$
 declare v timestamptz[];
 begin
   if pg_temp.vivo() then
@@ -180,10 +179,8 @@ begin
       order by 1 limit 5) z;
   end if;
   return v;
-end $$;
-
--- Venda da IA: a oferta passa a ser dela, na hora em que a conversa fechou.
-create or replace function pg_temp.vender(p_id uuid, p_by uuid, p_quando timestamptz) returns void language plpgsql as $$
+end $$ $prep$;
+  execute $prep$create or replace function pg_temp.vender(p_id uuid, p_by uuid, p_quando timestamptz) returns void language plpgsql as $$
 begin
   update public.sales_offers set seller_id = p_by, via = 'followup', offered_at = p_quando where id = p_id;
   if found then
@@ -195,10 +192,8 @@ begin
       drip_at = greatest(p_quando, coalesce(pg_temp.na_fila('appts', o.appointment_id), '-infinity'::timestamptz), coalesce(pg_temp.na_fila('patients', o.patient_id), '-infinity'::timestamptz))
     where o.id = p_id;
   end if;
-end $$;
-
--- Ofertas de uma consulta: tira as de depois da que foi aceita e limpa o motivo das recusas.
-create or replace function pg_temp.refazer_ofertas(p_appt uuid, p_step text) returns void language plpgsql as $$
+end $$ $prep$;
+  execute $prep$create or replace function pg_temp.refazer_ofertas(p_appt uuid, p_step text) returns void language plpgsql as $$
 begin
   delete from public.sales_offers where appointment_id = p_appt
     and (step_kind = p_step or (p_step = 'up' and step_kind in ('ds1', 'ds2')) or (p_step = 'ds1' and step_kind = 'ds2'));
@@ -208,11 +203,8 @@ begin
       and (step_kind = p_step or (p_step = 'up' and step_kind in ('ds1', 'ds2')) or (p_step = 'ds1' and step_kind = 'ds2'));
     update cliva_demo.offers set reason = null where appointment_id = p_appt and not accepted;
   end if;
-end $$;
-
--- Cadastro da paciente: a data de entrada não passa da conversa. Contato novo de
--- uma conversa que ainda vai acontecer espera na fila.
-create or replace function pg_temp.cadastro(p_id uuid, p_quando timestamptz, p_novo boolean) returns void language plpgsql as $$
+end $$ $prep$;
+  execute $prep$create or replace function pg_temp.cadastro(p_id uuid, p_quando timestamptz, p_novo boolean) returns void language plpgsql as $$
 begin
   update public.schedule_patients set created_at = least(created_at, p_quando) where id = p_id;
   if found then
@@ -224,19 +216,15 @@ begin
     -- na fila: só a data do cadastro (a hora de entrar no painel depende do lead e fica como está)
     update cliva_demo.patients set created_at = least(created_at, p_quando) where id = p_id;
   end if;
-end $$;
-
-create or replace function pg_temp.status_de(s timestamptz, e timestamptz) returns text language sql volatile as $$
+end $$ $prep$;
+  execute $prep$create or replace function pg_temp.status_de(s timestamptz, e timestamptz) returns text language sql volatile as $$
   select case when e <= now() then 'done' when s <= now() then 'in_progress'
               when s <= now() + interval '2 days' then 'confirmed'
               when random() < 0.45 then 'confirmed' else 'registered' end
-$$;
-
--- --------------------------------------------------------------- textos
--- Funis pelo código: 1 EMA · 2 PRO · 3 DER · 4 VAS · 5 GER
-drop table if exists _txt;
-create temp table _txt (fi int primary key, code text, doc text, docu text, asks text[], details text[], what text, quality text, result text, pos text, interest text, apos text);
-insert into _txt values
+$$ $prep$;
+  execute $prep$drop table if exists _txt$prep$;
+  execute $prep$create temp table _txt (fi int primary key, code text, doc text, docu text, asks text[], details text[], what text, quality text, result text, pos text, interest text, apos text)$prep$;
+  execute $prep$insert into _txt values
  (1, 'EMA', 'o Dr. Rafael', 'O Dr. Rafael',
   array['Oi, vi o perfil de vocês no Instagram. Como funciona o tratamento para emagrecer?', 'Boa tarde! Queria saber sobre o protocolo de emagrecimento', 'Oi, preciso perder uns 10 kg, vocês ajudam?'],
   array['Já tentei várias dietas e sempre volto a engordar', 'Depois da gravidez não consegui mais emagrecer', 'Quero chegar bem nas festas de fim de ano'],
@@ -271,45 +259,17 @@ insert into _txt values
   'No check-up você faz a bioimpedância e a avaliação com o Dr. Rafael, e sai com o resultado explicado na hora.',
   'O Dr. Rafael explica cada número com você e, se precisar de algum cuidado a mais, você já sai sabendo o próximo passo.',
   'Imagina começar o ano sabendo exatamente como está sua saúde.',
-  'Foi bom, ele falou do check-up completo', 'o check-up', 'o check-up');
-
--- Sessões de cada pacote (como na demonstração da clínica): procedimento, quantas, de quantos em quantos dias.
-drop table if exists _ses;
-create temp table _ses (code text, kind text, proc text, n int, every int, total text, primary key (code, kind));
-insert into _ses values
+  'Foi bom, ele falou do check-up completo', 'o check-up', 'o check-up')$prep$;
+  execute $prep$drop table if exists _ses$prep$;
+  execute $prep$create temp table _ses (code text, kind text, proc text, n int, every int, total text, primary key (code, kind))$prep$;
+  execute $prep$insert into _ses values
  ('EMA', 'up', 'Sessão do protocolo de emagrecimento', 11, 15, '6 meses'),
  ('EMA', 'ds1', 'Sessão do protocolo de emagrecimento', 5, 15, '3 meses'),
  ('EMA', 'ds2', '', 0, 0, '1 mês'),
  ('PRO', 'up', 'Retorno pós-operatório', 8, 7, ''), ('PRO', 'ds1', 'Retorno pós-operatório', 8, 7, ''), ('PRO', 'ds2', '', 0, 0, ''),
  ('DER', 'up', 'Sessão de bioestimulador', 2, 30, '3 meses'), ('DER', 'ds1', 'Retorno dermatológico', 1, 15, ''), ('DER', 'ds2', 'Sessão de peeling', 2, 21, ''),
  ('VAS', 'up', 'Retorno vascular (Doppler de controle)', 3, 10, ''), ('VAS', 'ds1', 'Sessão de laser de vasinhos', 3, 21, '4 sessões'), ('VAS', 'ds2', 'Sessão de escleroterapia', 2, 14, ''),
- ('GER', 'up', 'Retorno endocrinológico', 1, 20, ''), ('GER', 'ds1', '', 0, 0, ''), ('GER', 'ds2', '', 0, 0, '');
-
-do $$
-declare
-  v_email text := 'clivasuporte@gmail.com';
-  v_org uuid; v_lia uuid; v_now timestamptz := now();
-  v_first text[] := array['Ana','Beatriz','Camila','Daniela','Eduarda','Fernanda','Gabriela','Helena','Isabela','Juliana',
-    'Larissa','Letícia','Mariana','Natália','Patrícia','Rafaela','Sabrina','Tatiana','Vanessa','Yasmin','Aline','Bruna',
-    'Carolina','Débora','Elaine','Flávia','Giovanna','Heloísa','Ingrid','Jéssica','Karina','Lívia','Luana','Manuela',
-    'Nicole','Paula','Renata','Sara','Thaís','Valéria','Vitória','Amanda','Bianca','Cláudia','Denise','Érica',
-    'Lucas','Bruno','Thiago','Gustavo','Felipe','Marcelo','Rodrigo','Eduardo'];
-  v_last text[] := array['Silva','Santos','Oliveira','Souza','Lima','Pereira','Costa','Rodrigues','Almeida','Nascimento',
-    'Carvalho','Araújo','Ribeiro','Gomes','Martins','Rocha','Barbosa','Melo','Cardoso','Teixeira','Moreira','Correia'];
-  v_srcs text[] := array['Instagram','Instagram','Instagram','Instagram','Facebook','Facebook','Google','Google','Indicação','WhatsApp'];
-  v_fid uuid[] := '{}'; v_pro uuid[] := '{}'; v_code text[] := array['EMA','PRO','DER','VAS','GER'];
-  v_ent text[] := '{}'; v_entp numeric[] := '{}';
-  d date; n int; nfull int; nbridge int; nsingle int; nlead int;
-  w0 timestamptz; w1 timestamptz; slots timestamptz[]; kinds text[]; i int; k int; j int;
-  t timestamptz; t0 timestamptz; m jsonb; done_ok boolean;
-  o record; a record; ex record; b record; p record; s record; tx record; se record;
-  v_fi int; v_fy int; v_name text; v_firstn text; v_src text; v_obr text; v_ses timestamptz[]; v_list text; v_val numeric;
-  v_alt timestamptz; v_kindtxt text; v_deal text; v_obj int; v_exec timestamptz; v_dur int; v_appt uuid; v_e timestamptz;
-  v_prevp text; v_pkg text; v_price numeric; v_step text; v_days int; r float8; v_conv uuid;
-  v_aid uuid; v_astart timestamptz;
-  v_offer uuid; v_pid uuid; v_fun uuid; v_entry uuid; v_execid uuid;
-  c_full int := 0; c_bridge int := 0; c_single int := 0; c_lead int := 0; c_flip int := 0;
-begin
+ ('GER', 'up', 'Retorno endocrinológico', 1, 20, ''), ('GER', 'ds1', '', 0, 0, ''), ('GER', 'ds2', '', 0, 0, '')$prep$;
   perform setseed(0.1412);
 
   if to_regclass('public.ai_conversations') is null then
@@ -843,7 +803,7 @@ begin
   drop table if exists _used, _uoff, _ap, _of, _pat, _txt, _ses;
   raise notice 'Conversas da IA: % funis completos (% fechados agora), % pontes, % consultas novas, % contatos que ainda não fecharam.',
     c_full, c_flip, c_bridge, c_single, c_lead;
-end $$;
+end $main$;
 
 -- Resumo por dia (dezembro): fechamentos da IA
 select (ended_at at time zone 'America/Sao_Paulo')::date as dia,
