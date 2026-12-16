@@ -15,6 +15,7 @@ import { planCardText } from "@/lib/i18n/plan-cards";
 import { segDict, type Segment } from "@/lib/segment";
 import { BEAUTY_PATH } from "@/lib/i18n/site/beauty";
 import { useVisitorCurrency } from "@/components/landing/use-currency";
+import { CookiesLink } from "@/components/site/site-tracking";
 import { useSite } from "@/components/landing/site-i18n";
 
 /* ============================ ANTES E DEPOIS ============================ */
@@ -169,7 +170,7 @@ export function Footer() {
           </div>
         ))}
       </div>
-      <div className="border-t border-white/80 py-6 text-center font-spec text-[11px] text-ink-mute">© {new Date().getFullYear()} Cliva. {ft.rights}</div>
+      <div className="border-t border-white/80 py-6 text-center font-spec text-[11px] text-ink-mute">© {new Date().getFullYear()} Cliva. {ft.rights}<CookiesLink className="ml-3 underline-offset-2 hover:text-ink hover:underline" /></div>
     </footer>
   );
 }

@@ -12,6 +12,8 @@ const pt = {
     noSupabaseDemo: "Supabase ainda não conectado. Você pode explorar o painel em modo demo.",
     mismatch: "As senhas não são iguais.",
     samePassword: "A nova senha precisa ser diferente da atual.",
+    captcha: "Confirme que você não é um robô e tente de novo.",
+    google: "Não deu para entrar com o Google. Tente de novo ou use e-mail e senha.",
   },
   linkExpired: "Esse link expirou ou já foi usado. Entre com sua senha ou peça um novo link.",
   mobile: {
@@ -41,6 +43,8 @@ const pt = {
   welcomeLoginSub: "Seus funis, leads e agenda\nesperando por você.",
   welcomeSignup: "Olá, vamos\ncomeçar?",
   welcomeSignupSub: "Crie sua conta e teste a Cliva\npor 7 dias grátis.",
+  google: "Continuar com Google",
+  or: "ou",
   backToSite: "← Voltar para o site",
   handle: {
     ok: "Disponível",
@@ -77,6 +81,8 @@ const en: typeof pt = {
     noSupabaseDemo: "Supabase is not connected yet. You can explore the dashboard in demo mode.",
     mismatch: "The passwords don't match.",
     samePassword: "Your new password must be different from the current one.",
+    captcha: "Confirm you are not a robot and try again.",
+    google: "We could not sign you in with Google. Try again or use email and password.",
   },
   linkExpired: "This link has expired or was already used. Log in with your password or request a new link.",
   mobile: {
@@ -106,6 +112,8 @@ const en: typeof pt = {
   welcomeLoginSub: "Your funnels, leads and calendar\nare waiting for you.",
   welcomeSignup: "Hi, ready\nto start?",
   welcomeSignupSub: "Create your account and try Cliva\nfree for 7 days.",
+  google: "Continue with Google",
+  or: "or",
   backToSite: "← Back to the website",
   handle: {
     ok: "Available",
@@ -142,6 +150,8 @@ const es: typeof pt = {
     noSupabaseDemo: "Supabase todavía no está conectado. Puedes explorar el panel en modo demostración.",
     mismatch: "Las contraseñas no coinciden.",
     samePassword: "La nueva contraseña debe ser diferente de la actual.",
+    captcha: "Confirma que no eres un robot e inténtalo de nuevo.",
+    google: "No pudimos iniciar sesión con Google. Inténtalo de nuevo o usa correo y contraseña.",
   },
   linkExpired: "Este link expiró o ya se usó. Inicia sesión con tu contraseña o pide un link nuevo.",
   mobile: {
@@ -171,6 +181,8 @@ const es: typeof pt = {
   welcomeLoginSub: "Tus embudos, leads y agenda\nte están esperando.",
   welcomeSignup: "Hola,\n¿empezamos?",
   welcomeSignupSub: "Crea tu cuenta y prueba Cliva\n7 días gratis.",
+  google: "Continuar con Google",
+  or: "o",
   backToSite: "← Volver al sitio",
   handle: {
     ok: "Disponible",

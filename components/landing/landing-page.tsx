@@ -10,6 +10,7 @@ import { Audience, Models } from "@/components/landing/sections";
 import { Comparison, Pricing, Faq, FinalCta, Footer, StickyCta } from "@/components/landing/closing";
 import { Snow } from "@/components/brand/snow";
 import { SiteI18n } from "@/components/landing/site-i18n";
+import { SiteTracking } from "@/components/site/site-tracking";
 import type { Locale } from "@/lib/i18n/config";
 import { siteDicts } from "@/lib/i18n/site";
 
@@ -104,6 +105,7 @@ export function LandingPage({ lang }: { lang: Locale }) {
 
       <Footer />
       <StickyCta />
+      <SiteTracking lang={lang} watchPlans />
     </div>
     </SiteI18n>
   );

@@ -222,9 +222,35 @@
 }
 .cl-auth-mobilehead { display: none; }
 
+/* Entrar com Google e proteção contra robôs */
+.cl-auth-card.is-tall { height: 640px; }
+.cl-auth-google {
+  width: 100%;
+  padding: 11px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 999px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 0.92rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.cl-auth-google:hover:not(:disabled) { border-color: #10b981; background: #f0fdf4; }
+.cl-auth-google:disabled { opacity: 0.6; cursor: not-allowed; }
+.cl-auth-google svg { width: 18px; height: 18px; }
+.cl-auth-or { display: flex; align-items: center; gap: 12px; margin: 14px 0 18px; color: #94a3b8; font-size: 0.75rem; }
+.cl-auth-or::before, .cl-auth-or::after { content: ""; flex: 1; height: 1px; background: #e2e8f0; }
+.cl-auth-captcha:not(:empty) { margin: -8px 0 12px; }
+
 /* Celular: cartão em coluna, sem painel diagonal */
 @media (max-width: 860px) {
   .cl-auth-card { width: 100%; max-width: 440px; height: auto; flex-direction: column; }
+  .cl-auth-card.is-tall { height: auto; }
   .cl-auth-shape, .cl-auth-welcome { display: none; }
   .cl-auth-content { flex-direction: column; }
   .cl-auth-form { position: static; width: 100%; height: auto; padding: 30px 24px 34px; }

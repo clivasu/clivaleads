@@ -5,6 +5,7 @@ import { SiteI18n } from "@/components/landing/site-i18n";
 import { BeautyContent } from "@/components/landing/beauty-page";
 import { LOCALE_TAG, type Locale } from "@/lib/i18n/config";
 import { siteDicts } from "@/lib/i18n/site";
+import { SiteTracking } from "@/components/site/site-tracking";
 import { BEAUTY_PATH, beautyDicts } from "@/lib/i18n/site/beauty";
 
 const tight = Inter_Tight({ subsets: ["latin"], weight: ["300", "400", "500"], variable: "--font-tight" });
@@ -34,6 +35,7 @@ export function BeautyLanding({ lang }: { lang: Locale }) {
       <div className={`${tight.variable} ${accent.variable} ${spec.variable} lx-page lx-grain min-h-screen overflow-x-clip font-tight text-ink antialiased selection:bg-mint-200/70`}>
         <Snow className="z-40" fadeOnScroll />
         <BeautyContent b={b} />
+        <SiteTracking lang={lang} watchPlans />
       </div>
     </SiteI18n>
   );
