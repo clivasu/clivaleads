@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, LayoutGroup, motion, type Variants } from "framer-motion";
@@ -17,9 +17,25 @@ import { Lines, Rich } from "@/components/i18n/rich";
 import type { AppDict } from "@/lib/i18n/app";
 import { fmt } from "@/lib/i18n/config";
 import { SEGMENT_TEXT, type Segment } from "@/lib/segment";
+import { Turnstile, captchaOn, type TurnstileHandle } from "@/components/auth/turnstile";
+import { SiteTracking } from "@/components/site/site-tracking";
+import { track } from "@/lib/site-tracking";
 import "./auth.css";
 
 type Mode = "signin" | "signup";
+
+// "Continuar com Google": só aparece depois de ligar o Google no Supabase
+// (Authentication > Providers) e pôr NEXT_PUBLIC_GOOGLE_LOGIN=1 na Vercel.
+const googleOn = process.env.NEXT_PUBLIC_GOOGLE_LOGIN === "1";
+
+const GoogleIcon = () => (
+  <svg viewBox="0 0 48 48" aria-hidden>
+    <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+    <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+    <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+    <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+  </svg>
+);
 
 // Mensagens do Supabase Auth na língua da pessoa.
 function translateAuthError(msg: string, e: AppDict["auth"]["errors"]): string {
@@ -29,6 +45,7 @@ function translateAuthError(msg: string, e: AppDict["auth"]["errors"]): string {
   if (/password should be at least/i.test(msg)) return e.short;
   if (/rate limit|too many/i.test(msg)) return e.rate;
   if (/invalid email|unable to validate email/i.test(msg)) return e.email;
+  if (/captcha/i.test(msg)) return e.captcha;
   return msg;
 }
 
@@ -106,6 +123,8 @@ export function LoginForm() {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [segment, setSegment] = useState<Segment>("saude");
+  const [captcha, setCaptcha] = useState("");
+  const captchaRef = useRef<TurnstileHandle>(null);
 
   // Vindo da landing: abre em "Criar conta" e preenche o e-mail digitado no hero.
   useEffect(() => {
@@ -114,11 +133,16 @@ export function LoginForm() {
     if (params.has("esqueci")) setForgot(true);
     if (params.get("segmento") === "beleza") setSegment("beleza");
     if (params.get("link") === "expirado") setNotice("expired");
+    if (params.get("erro") === "google") setError(a.errors.google);
     try {
       const saved = sessionStorage.getItem("cliva_signup_email");
       if (saved) { setEmail(saved); sessionStorage.removeItem("cliva_signup_email"); }
     } catch { /* noop */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // rastreamento do site: abriu o cadastro
+  useEffect(() => { if (mode === "signup") track({ name: "begin_signup" }); }, [mode]);
 
   const toggle = (next: Mode) => {
     if (animating || next === mode) return;
@@ -132,11 +156,13 @@ export function LoginForm() {
     e.preventDefault();
     setError(null);
     if (!isSupabaseConfigured) { setError(a.errors.noSupabase); return; }
+    if (captchaOn && !captcha) { setError(a.errors.captcha); return; }
     setLoading(true);
-    const { error: err } = await createClient().auth.resetPasswordForEmail(email.trim());
+    const { error: err } = await createClient().auth.resetPasswordForEmail(email.trim(), captchaOn ? { captchaToken: captcha } : undefined);
     setLoading(false);
+    captchaRef.current?.reset();
     // Mesmo sem conta com esse e-mail, a resposta é igual (não revela quem tem conta).
-    if (err && /rate limit|too many/i.test(err.message)) { setError(translateAuthError(err.message, a.errors)); return; }
+    if (err && /rate limit|too many|captcha/i.test(err.message)) { setError(translateAuthError(err.message, a.errors)); return; }
     setResetSent(true);
   }
 
@@ -147,12 +173,15 @@ export function LoginForm() {
       setError(a.errors.noSupabaseDemo);
       return;
     }
+    if (captchaOn && !captcha) { setError(a.errors.captcha); return; }
     setLoading(true);
     const supabase = createClient();
+    const captchaToken = captchaOn ? captcha : undefined;
     const { error: authError } =
       mode === "signin"
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password, options: { data: { full_name: name.trim(), segment } } });
+        ? await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } })
+        : await supabase.auth.signUp({ email, password, options: { data: { full_name: name.trim(), segment }, captchaToken } });
+    captchaRef.current?.reset();
     if (authError) {
       setLoading(false);
       setError(translateAuthError(authError.message, a.errors));
@@ -165,6 +194,7 @@ export function LoginForm() {
     setLoading(false);
     // Conta nova vai direto escolher o plano (o painel também redireciona).
     if (mode === "signup") {
+      track({ name: "sign_up", method: "email" });
       const plano = new URLSearchParams(window.location.search).get("plano");
       router.push(plano ? `/assinar?plano=${encodeURIComponent(plano)}` : "/assinar");
     } else {
@@ -172,6 +202,32 @@ export function LoginForm() {
     }
     router.refresh();
   }
+
+  async function google() {
+    setError(null);
+    if (!isSupabaseConfigured) { setError(a.errors.noSupabaseDemo); return; }
+    setLoading(true);
+    const params = new URLSearchParams(window.location.search);
+    const back = new URL("/auth/callback", window.location.origin);
+    const plano = params.get("plano");
+    if (plano) back.searchParams.set("plano", plano);
+    if (mode === "signup" && segment === "beleza") back.searchParams.set("segmento", "beleza");
+    const { error: err } = await createClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: back.toString() } });
+    // sem erro, o navegador já está indo para o Google
+    if (err) { setLoading(false); setError(a.errors.google); }
+  }
+
+  const googleBlock = (variants: Variants) => googleOn ? (
+    <motion.div variants={variants}>
+      <button type="button" className="cl-auth-google" onClick={google} disabled={loading || animating}>
+        <GoogleIcon /> {a.google}
+      </button>
+      <p className="cl-auth-or">{a.or}</p>
+    </motion.div>
+  ) : null;
+  const captchaBlock = (variants: Variants) => captchaOn ? (
+    <motion.div variants={variants}><Turnstile ref={captchaRef} onToken={setCaptcha} lang={locale} className="cl-auth-captcha" /></motion.div>
+  ) : null;
 
   const isLogin = mode !== "signup";
   const blockSignup = handleStatus === "taken" || handleStatus === "checking";
@@ -181,7 +237,7 @@ export function LoginForm() {
       <Snow />
       <div className="relative w-full max-w-[820px]">
         <div
-          className="cl-auth-card mx-auto"
+          className={`cl-auth-card mx-auto${googleOn ? " is-tall" : ""}`}
           style={{ opacity: mode ? 1 : 0, transition: "opacity .3s" }}
           // O painel diagonal é maior que o cartão; se o navegador rolar o
           // cartão por dentro ao focar um campo, volta para o topo.
@@ -221,6 +277,7 @@ export function LoginForm() {
                           <>
                             <motion.p variants={loginItem} className="-mt-3 mb-7 text-center text-sm text-slate-500">{a.forgotIntro}</motion.p>
                             <Field id="reset-email" label={a.email} type="email" value={email} onChange={setEmail} icon={<IconMail />} variants={loginItem} autoComplete="email" />
+                            {captchaBlock(loginItem)}
                             {error && <motion.p className="cl-auth-error" variants={loginItem}>{error}</motion.p>}
                             <motion.div variants={loginItem}>
                               <button type="submit" className="cl-auth-btn" disabled={loading}>
@@ -237,11 +294,13 @@ export function LoginForm() {
                     <form onSubmit={submit}>
                       <motion.h2 variants={loginItem}>{a.signIn}</motion.h2>
                       {notice && <motion.p variants={loginItem} className="mb-5 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">{a.linkExpired}</motion.p>}
+                      {googleBlock(loginItem)}
                       <Field id="login-email" label={a.email} type="email" value={email} onChange={setEmail} icon={<IconMail />} variants={loginItem} autoComplete="email" />
                       <Field id="login-password" label={a.password} type="password" value={password} onChange={setPassword} icon={<IconLock />} variants={loginItem} autoComplete="current-password" />
                       <motion.p variants={loginItem} className="-mt-3 mb-4 text-right">
                         <button type="button" className="text-xs font-medium text-slate-500 hover:text-emerald-700" onClick={() => { setForgot(true); setError(null); }}>{a.forgot}</button>
                       </motion.p>
+                      {captchaBlock(loginItem)}
                       {error && <motion.p className="cl-auth-error" variants={loginItem}>{error}</motion.p>}
                       <motion.div variants={loginItem}>
                         <button type="submit" className="cl-auth-btn" disabled={loading || animating}>
@@ -264,6 +323,7 @@ export function LoginForm() {
                   <motion.div key="signup" className="cl-auth-form is-signup" variants={stagger(-1)} initial="hidden" animate="visible" exit="exit">
                     <form onSubmit={submit}>
                       <motion.h2 variants={signupItem}>{a.createAccount}</motion.h2>
+                      {googleBlock(signupItem)}
                       <Field id="signup-name" label={a.yourName} value={name} onChange={setName} icon={<IconUser />} variants={signupItem} autoComplete="name" />
                       <motion.div className="mb-5" variants={signupItem}>
                         <span className="cl-auth-label-static">{seg.question}</span>
@@ -283,6 +343,7 @@ export function LoginForm() {
                       </motion.div>
                       <Field id="signup-email" label={a.email} type="email" value={email} onChange={setEmail} icon={<IconMail />} variants={signupItem} autoComplete="email" />
                       <Field id="signup-password" label={a.passwordMin} type="password" value={password} onChange={setPassword} icon={<IconLock />} variants={signupItem} autoComplete="new-password" minLength={6} />
+                      {captchaBlock(signupItem)}
                       {error && <motion.p className="cl-auth-error" variants={signupItem}>{error}</motion.p>}
                       <motion.div variants={signupItem}>
                         <button type="submit" className="cl-auth-btn" disabled={loading || animating || blockSignup}>
@@ -319,6 +380,7 @@ export function LoginForm() {
         </div>
 
         <Link href="/" className="mt-5 block text-center text-xs text-slate-400 hover:text-slate-600">{a.backToSite}</Link>
+        <SiteTracking lang={locale} />
       </div>
     </div>
   );

@@ -13,6 +13,8 @@ import { I18nProvider } from "@/components/i18n/provider";
 import { getAppDict, getLocale } from "@/lib/i18n/server";
 import { fmt } from "@/lib/i18n/config";
 import { asSegment } from "@/lib/segment";
+import { Suspense } from "react";
+import { CheckoutTracked } from "@/components/site/checkout-tracked";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +54,7 @@ export default async function DashboardLayout({
   return (
     <I18nProvider locale={locale} dict={dict} segment={segment}>
     <div className="relative flex min-h-screen bg-[#f3f5f7]">
+      <Suspense fallback={null}><CheckoutTracked /></Suspense>
       <Sidebar orgName={nav.orgName} userName={nav.userName} userRole={nav.userRole} isAdmin={nav.isAdmin} avatarUrl={nav.avatarUrl} orgLogo={nav.orgLogo} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />

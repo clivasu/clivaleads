@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
+import { Turnstile, captchaOn, type TurnstileHandle } from "@/components/auth/turnstile";
 
 export function ChangePasswordForm() {
   const [pending, startTransition] = useTransition();
@@ -13,6 +14,8 @@ export function ChangePasswordForm() {
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [captcha, setCaptcha] = useState("");
+  const captchaRef = useRef<TurnstileHandle>(null);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -23,6 +26,10 @@ export function ChangePasswordForm() {
     }
     if (next !== confirm) {
       setMsg({ ok: false, text: "A confirmação não confere com a nova senha." });
+      return;
+    }
+    if (captchaOn && !captcha) {
+      setMsg({ ok: false, text: "Confirme que você não é um robô e tente de novo." });
       return;
     }
     startTransition(async () => {
@@ -38,9 +45,11 @@ export function ChangePasswordForm() {
       const { error: signErr } = await supabase.auth.signInWithPassword({
         email: user.email,
         password: current,
+        options: { captchaToken: captchaOn ? captcha : undefined },
       });
+      captchaRef.current?.reset();
       if (signErr) {
-        setMsg({ ok: false, text: "Senha atual incorreta." });
+        setMsg({ ok: false, text: /captcha/i.test(signErr.message) ? "Confirme que você não é um robô e tente de novo." : "Senha atual incorreta." });
         return;
       }
       const { error: updErr } = await supabase.auth.updateUser({ password: next });
@@ -72,6 +81,7 @@ export function ChangePasswordForm() {
             <Label htmlFor="cp">Confirmar nova senha</Label>
             <Input id="cp" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" minLength={6} required />
           </div>
+          <Turnstile ref={captchaRef} onToken={setCaptcha} lang="pt" />
           {msg && <p className={`text-sm ${msg.ok ? "text-emerald-600" : "text-destructive"}`}>{msg.text}</p>}
           <Button type="submit" disabled={pending} className="mt-2">
             {pending ? "Alterando..." : "Alterar senha"}

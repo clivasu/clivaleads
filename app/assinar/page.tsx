@@ -8,15 +8,16 @@ import { PlanPicker } from "@/components/billing/plan-picker";
 import { I18nProvider } from "@/components/i18n/provider";
 import { getAppDict, getLocale } from "@/lib/i18n/server";
 import { luxFontVars } from "@/components/brand/lux-fonts";
+import { SiteTracking } from "@/components/site/site-tracking";
 
 export const dynamic = "force-dynamic";
 
 export default async function AssinarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plano?: string }>;
+  searchParams: Promise<{ plano?: string; novo?: string }>;
 }) {
-  const { plano } = await searchParams;
+  const { plano, novo } = await searchParams;
   if (!isStripeConfigured) redirect("/dashboard");
 
   const org = await getCurrentOrg();
@@ -56,6 +57,7 @@ export default async function AssinarPage({
       <div className="mx-auto max-w-6xl">
         <div className="flex justify-center"><ClivaLogo /></div>
         <I18nProvider locale={locale} dict={dict}>
+          <SiteTracking lang={locale} events={novo === "google" ? [{ name: "view_plans" }, { name: "sign_up", method: "google" }] : [{ name: "view_plans" }]} />
           <PlanPicker initialPlan={plano} currency={await billingCurrency(state.billing)} trialAvailable={!state.billing?.trial_used} notice={notice} />
         </I18nProvider>
       </div>

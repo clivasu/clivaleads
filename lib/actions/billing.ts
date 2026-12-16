@@ -69,7 +69,8 @@ export async function startCheckout(planKey: string): Promise<BillingResult> {
         metadata: { org_id: org.id, plan: plan.key },
         ...(giveTrial ? { trial_period_days: TRIAL_DAYS } : {}),
       },
-      success_url: `${base}/dashboard?assinatura=ok`,
+      // plano, valor e teste vão na volta só para o rastreamento do site contar a assinatura
+      success_url: `${base}/dashboard?assinatura=ok&plano=${plan.key}&valor=${planPrice(plan, currency) / 100}&moeda=${currency}&teste=${giveTrial ? 1 : 0}&sid={CHECKOUT_SESSION_ID}`,
       cancel_url: `${base}/assinar?plano=${plan.key}`,
     });
     return { ok: true, url: session.url ?? undefined };

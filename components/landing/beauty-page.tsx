@@ -17,6 +17,7 @@ import { useSite } from "@/components/landing/site-i18n";
 import { LOCALES, LOCALE_NAME, LOCALE_SHORT, SITE_PATH } from "@/lib/i18n/config";
 import { saveLocaleCookie } from "@/lib/i18n/cookie";
 import { BEAUTY_PATH, type BeautyDict } from "@/lib/i18n/site/beauty";
+import { CookiesLink } from "@/components/site/site-tracking";
 import { cn } from "@/lib/utils";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -262,7 +263,7 @@ function Footer({ b }: { b: BeautyDict }) {
           <li><a href="mailto:suporte@cliva.app" className="hover:text-lagoon-700">suporte@cliva.app</a></li>
         </ul>
       </div>
-      <div className="border-t border-white/80 py-6 text-center font-spec text-[11px] text-ink-mute">© {new Date().getFullYear()} Cliva. {ft.rights}</div>
+      <div className="border-t border-white/80 py-6 text-center font-spec text-[11px] text-ink-mute">© {new Date().getFullYear()} Cliva. {ft.rights}<CookiesLink className="ml-3 underline-offset-2 hover:text-ink hover:underline" /></div>
     </footer>
   );
 }
