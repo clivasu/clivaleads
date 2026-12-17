@@ -1,10 +1,10 @@
 /* Quadro do ecossistema de funis e Card ID (pulseira de identificação). */
 .board {
-  --bg: #f3f5f7; --dot: #cdd5de; --card: #fff; --ink: #0f172a; --mute: #566473; --line: #e2e7ed; --soft: #f6f8fa;
+  --bg: #fff; --dot: #dfe3e9; --card: #fff; --ink: #2f3342; --mute: #6b7084; --line: #e2e5ea; --soft: #f5f6f7;
   --em: #10b981; --teal: #0d9488; --plan: #d97706; --yes: #059669; --no: #e11d48; --ora: #ea580c; --wa: #16a34a; --ai: #7c3aed;
-  --edge: #94a3b8; --hot: #c2410c; --sh: 0 1px 2px rgb(15 23 42 / 0.07), 0 12px 30px -16px rgb(15 23 42 / 0.3);
+  --edge: #94a3b8; --hot: #c2410c; --sh: 0 1px 2px rgb(15 23 42 / 0.06), 0 6px 16px -10px rgb(15 23 42 / 0.18);
   --display: var(--font-poppins), var(--font-sans), sans-serif;
-  position: relative; overflow: hidden; border-radius: 24px; border: 1px solid var(--line);
+  position: relative; overflow: hidden; border-radius: 16px; border: 1px solid var(--line);
   background-color: var(--bg); background-image: radial-gradient(circle, var(--dot) 1.1px, transparent 1.5px);
   touch-action: none; user-select: none; -webkit-user-select: none; color: var(--ink);
 }

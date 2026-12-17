@@ -297,7 +297,7 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
   const noFunnels = !model.funnels.length;
 
   const boardBlock = (
-    <div className={full ? "fixed inset-0 z-[55] flex flex-col gap-3 bg-slate-100 p-3" : "relative"}
+    <div className={full ? "fixed inset-0 z-[55] flex flex-col gap-3 bg-[#f5f6f7] p-3" : "relative"}
       role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? "Ecossistema em tela cheia" : undefined}
     >
       {full && <DashboardStrip model={model} m={m} pv={pv} p={p} compact goal={goal} min={stripMin} onMin={setStripMin} />}
@@ -332,39 +332,39 @@ export function SalesApp({ data: initial, storageKey }: { data: SalesData; stora
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex w-full gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1 md:w-auto" role="tablist" aria-label="Visões do ecossistema">
+        <div className="flex w-full gap-6 overflow-x-auto border-b border-[var(--shell-line,#e2e5ea)]" role="tablist" aria-label="Visões do ecossistema">
           {TABS.map((t) => (
             <button key={t.k} type="button" role="tab" aria-selected={tab === t.k} onClick={() => setTab(t.k)}
-              className={`flex-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition md:flex-none md:px-4 ${tab === t.k ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
+              className={`-mb-px whitespace-nowrap border-b-2 px-0.5 pb-2.5 pt-1 text-sm font-semibold transition-colors ${tab === t.k ? "border-emerald-600 text-emerald-700" : "border-transparent text-slate-500 hover:text-slate-900"}`}>
               {t.label}
             </button>
           ))}
         </div>
         {tab === "quadro" && !noFunnels && (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Período">
+            <div className="flex flex-wrap gap-0.5 rounded-lg border-2 border-[var(--shell-line,#e2e5ea)] bg-white p-0.5" role="group" aria-label="Período">
               {PERIODS.map((x) => (
                 <button key={x.k} type="button" aria-pressed={pk === x.k} onClick={() => setPk(x.k)}
-                  className={`rounded-full px-3 py-1.5 text-sm font-medium ${pk === x.k ? "bg-teal-600 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>{x.label}</button>
+                  className={`rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${pk === x.k ? "bg-emerald-600 text-white" : "text-slate-600 hover:bg-[var(--shell-bg,#f5f6f7)] hover:text-slate-900"}`}>{x.label}</button>
               ))}
             </div>
             {pk === "custom" && (
               <div className="flex items-center gap-1.5 text-sm text-slate-600">
-                <input type="date" aria-label="De" value={custom[0]} max={custom[1]} onChange={(e) => setCustom([e.target.value, custom[1]])} className="rounded-lg border border-slate-200 px-2 py-1.5" />
+                <input type="date" aria-label="De" value={custom[0]} max={custom[1]} onChange={(e) => setCustom([e.target.value, custom[1]])} className="rounded-lg border-2 border-[var(--shell-line,#e2e5ea)] bg-white px-2 py-1.5" />
                 <span>a</span>
-                <input type="date" aria-label="Até" value={custom[1]} min={custom[0]} max={ymdOf(model.today)} onChange={(e) => setCustom([custom[0], e.target.value])} className="rounded-lg border border-slate-200 px-2 py-1.5" />
+                <input type="date" aria-label="Até" value={custom[1]} min={custom[0]} max={ymdOf(model.today)} onChange={(e) => setCustom([custom[0], e.target.value])} className="rounded-lg border-2 border-[var(--shell-line,#e2e5ea)] bg-white px-2 py-1.5" />
               </div>
             )}
             <button type="button" onClick={() => { if (replay) closeReplay(); else setLive((v) => !v); }} aria-pressed={live}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">
+              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--shell-line,#e2e5ea)] bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-[var(--shell-bg,#f5f6f7)]">
               {live ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}{live ? "Pausar ao vivo" : "Ao vivo"}
             </button>
             <button type="button" onClick={() => (replay ? closeReplay() : openReplay())} aria-pressed={replay}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ring-1 ${replay ? "bg-violet-600 text-white ring-violet-600" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"}`}>
+              className={`inline-flex items-center gap-1.5 rounded-lg border-2 px-3 py-1.5 text-sm font-semibold ${replay ? "border-violet-600 bg-violet-600 text-white" : "border-[var(--shell-line,#e2e5ea)] bg-white text-slate-700 hover:bg-[var(--shell-bg,#f5f6f7)]"}`}>
               <History className="h-4 w-4" />Reviver o dia
             </button>
             <button type="button" onClick={openTour}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">
+              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--shell-line,#e2e5ea)] bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-[var(--shell-bg,#f5f6f7)]">
               <CircleHelp className="h-4 w-4" />Como funciona
             </button>
           </div>

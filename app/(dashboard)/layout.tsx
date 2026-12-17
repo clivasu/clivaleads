@@ -53,13 +53,13 @@ export default async function DashboardLayout({
   }
   return (
     <I18nProvider locale={locale} dict={dict} segment={segment}>
-    <div className="relative flex min-h-screen bg-[#f3f5f7]">
+    <div className="app-shell relative flex min-h-screen bg-[var(--shell-bg)]">
       <Suspense fallback={null}><CheckoutTracked /></Suspense>
       <Sidebar orgName={nav.orgName} userName={nav.userName} userRole={nav.userRole} isAdmin={nav.isAdmin} avatarUrl={nav.avatarUrl} orgLogo={nav.orgLogo} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
         {!isSupabaseConfigured && (
-          <div className="mx-3 mb-3 rounded-xl bg-amber-50 px-4 py-2 text-center text-xs text-amber-700 md:ml-0 md:mr-4">
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs text-amber-800">
             {s.demoMode}{" "}
             <Link href="/settings" className="font-semibold underline">
               {s.howToConnect}
@@ -67,18 +67,16 @@ export default async function DashboardLayout({
           </div>
         )}
         {banner && (
-          <div className={banner.tone === "warn" ? "mx-3 mb-3 rounded-xl bg-amber-50 px-4 py-2 text-center text-xs text-amber-800 md:ml-0 md:mr-4" : "mx-3 mb-3 rounded-xl bg-emerald-50 px-4 py-2 text-center text-xs text-emerald-800 md:ml-0 md:mr-4"}>
+          <div className={banner.tone === "warn" ? "border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs text-amber-800" : "border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-center text-xs text-emerald-800"}>
             {banner.text}{" "}
             <Link href="/settings#plano" className="font-semibold underline">
               {banner.tone === "warn" ? s.updatePayment : s.seePlan}
             </Link>
           </div>
         )}
-        {/* Conteúdo num painel branco de cantos arredondados sobre o fundo neutro. */}
-        <main className="flex flex-1 flex-col px-3 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pl-0 md:pr-4 md:pb-4">
-          <div className="flex-1 overflow-hidden rounded-[28px] border border-slate-200/70 bg-white px-4 py-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] md:px-8 md:py-7">
-            <div className="mx-auto max-w-7xl">{children}</div>
-          </div>
+        {/* Conteúdo direto no fundo cinza; cada bloco é um cartão branco. */}
+        <main className="flex flex-1 flex-col px-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] pt-5 md:px-8 md:pb-8 md:pt-7">
+          <div className="mx-auto w-full min-w-0 max-w-7xl flex-1">{children}</div>
         </main>
       </div>
       <MobileNav orgName={nav.orgName} userName={nav.userName} isAdmin={nav.isAdmin} />

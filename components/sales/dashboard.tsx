@@ -19,7 +19,7 @@ export function Pill({ d, light }: { d: number | null | undefined; light?: boole
 
 export function Box({ title, sub, children, className = "" }: { title: React.ReactNode; sub?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-6 ${className}`}>
+    <section className={`rounded-2xl border border-slate-200 bg-white p-5 md:p-6 ${className}`}>
       <h2 className="text-lg font-bold tracking-tight text-slate-900 md:text-xl">{title}</h2>
       {sub && <p className="mt-1 text-sm text-slate-500">{sub}</p>}
       <div className="mt-4">{children}</div>
@@ -109,28 +109,30 @@ export function DashboardStrip({ model, m, pv, p, compact, goal, min, onMin }: {
   const best = model.funnels.map((f) => ({ f, F: m.F[f.id] })).sort((a, b) => b.F.ph - a.F.ph).find((x) => x.F.rev > 0);
   const toggle = onMin && (
     <button type="button" onClick={() => onMin(!min)} aria-expanded={!min} aria-label={min ? "Mostrar painel" : "Minimizar painel"} title={min ? "Mostrar painel" : "Minimizar painel"}
-      className="flex h-8 flex-none items-center gap-1 rounded-full bg-white/15 px-2.5 text-xs font-semibold text-white ring-1 ring-white/25 hover:bg-white/25">
+      className="flex h-8 flex-none items-center gap-1 rounded-lg border-2 border-[var(--shell-line,#e2e5ea)] bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-[var(--shell-bg,#f5f6f7)]">
       {min ? <><span className="hidden sm:inline">Mostrar</span><ChevronDown className="h-4 w-4" /></> : <><span className="hidden sm:inline">Minimizar</span><ChevronUp className="h-4 w-4" /></>}
     </button>
   );
   if (min) {
     return (
-      <section className="flex flex-none items-center gap-3 rounded-2xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-500 px-4 py-2 text-white shadow-md">
+      <section className="flex flex-none items-center gap-3 rounded-2xl border border-[var(--shell-line,#e2e5ea)] bg-white px-4 py-2 text-slate-900">
+        <span aria-hidden className="h-6 w-1 flex-none rounded-full bg-emerald-600" />
         <p className="min-w-0 flex-1 truncate text-sm">
-          <b className="font-extrabold">{brl(m.rev)}</b> <span className="text-white/85">{p.inl}</span>
-          <span className="ml-1.5 hidden align-middle sm:inline"><Pill d={pv ? delta(m.rev, pv.rev) : null} light /></span>
-          {goal && <span className="text-white/90"> · <b className="text-white">{pct(goal.progress)}</b> da meta de {kbrl(goal.target)} em {mLab(goal.targetMi)}</span>}
+          <b className="font-extrabold">{brl(m.rev)}</b> <span className="text-slate-500">{p.inl}</span>
+          <span className="ml-1.5 hidden align-middle sm:inline"><Pill d={pv ? delta(m.rev, pv.rev) : null} /></span>
+          {goal && <span className="text-slate-500"> · <b className="text-slate-900">{pct(goal.progress)}</b> da meta de {kbrl(goal.target)} em {mLab(goal.targetMi)}</span>}
         </p>
-        {goal && <span className="hidden h-2 w-28 flex-none overflow-hidden rounded-full bg-white/25 md:block"><i className="block h-full rounded-full bg-white" style={{ width: `${Math.min(100, goal.progress * 100)}%` }} /></span>}
+        {goal && <span className="hidden h-2 w-28 flex-none overflow-hidden rounded-full bg-slate-100 md:block"><i className="block h-full rounded-full bg-emerald-600" style={{ width: `${Math.min(100, goal.progress * 100)}%` }} /></span>}
         {toggle}
       </section>
     );
   }
   return (
-    <section className={`flex-none rounded-3xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-500 ${compact ? "p-2 md:px-5 md:py-4" : "px-5 py-4"} text-white shadow-md`}>
+    <section className={`flex-none rounded-2xl border border-[var(--shell-line,#e2e5ea)] bg-white ${compact ? "p-2 md:px-5 md:py-4" : "px-5 py-4"} text-slate-900`}>
       <div className="flex items-start gap-3">
-        <p className={`min-w-0 flex-1 text-sm text-white/90 md:text-base ${sm}`}>
-          <b className="font-extrabold text-white">{brl(m.rev)} de faturamento {p.inl}{vs(pv ? delta(m.rev, pv.rev) : null, p.cmp)}</b>
+        <span aria-hidden className={`mt-0.5 h-5 w-1 flex-none rounded-full bg-emerald-600 ${sm}`} />
+        <p className={`min-w-0 flex-1 text-sm text-slate-500 md:text-base ${sm}`}>
+          <b className="font-extrabold text-slate-900">{brl(m.rev)} de faturamento {p.inl}{vs(pv ? delta(m.rev, pv.rev) : null, p.cmp)}</b>
           {goal ? <span className="hidden md:inline">. {pct(goal.progress)} da meta de {kbrl(goal.target)} por mês em {mLab(goal.targetMi)}</span> : null}
           {best ? <span className="hidden lg:inline">. O {best.f.name} lidera em lucro por hora, com {brl(best.F.ph)}</span> : null}
           {m.single.length && !goal ? <span className="hidden xl:inline">. {brl(m.opp)} parados em quem comprou um procedimento só</span> : null}.
@@ -139,11 +141,11 @@ export function DashboardStrip({ model, m, pv, p, compact, goal, min, onMin }: {
       </div>
       <div className={`grid gap-2 sm:grid-cols-3 xl:grid-cols-6 ${compact ? "grid-cols-3 md:mt-3" : "mt-3 grid-cols-2"}`}>
         {kpis(model, m, pv, w).map(([l, v, d, sr, sub]) => (
-          <div key={l} className={`min-w-0 rounded-2xl ring-1 ring-white/20 ${compact ? "px-2 py-1.5 md:px-3 md:py-2.5" : "px-3 py-2.5"}`} style={{ background: "rgba(255,255,255,.12)" }}>
-            <div className="flex items-center justify-between gap-1.5"><span className="truncate text-xs text-white/85">{l}</span><span className={sm}><Pill d={d} light /></span></div>
-            <b className={`block whitespace-nowrap font-extrabold ${compact ? "text-sm md:text-lg" : "text-lg"} leading-tight tracking-tight xl:text-xl`}>{v}</b>
-            <div className={sm}>{sr ? <Spark data={sr} w={120} h={18} color="#fff" /> : <span className="block h-[18px]" />}</div>
-            <span className={`block truncate text-xs text-white/75 ${sm}`}>{sub}</span>
+          <div key={l} className={`min-w-0 rounded-xl border border-[var(--shell-line,#e2e5ea)] bg-white ${compact ? "px-2 py-1.5 md:px-3 md:py-2.5" : "px-3 py-2.5"}`}>
+            <div className="flex items-center justify-between gap-1.5"><span className="truncate text-xs font-medium text-slate-500">{l}</span><span className={sm}><Pill d={d} /></span></div>
+            <b className={`block whitespace-nowrap font-extrabold text-slate-900 ${compact ? "text-sm md:text-lg" : "text-lg"} leading-tight tracking-tight xl:text-xl`}>{v}</b>
+            <div className={sm}>{sr ? <Spark data={sr} w={120} h={18} color="#059669" /> : <span className="block h-[18px]" />}</div>
+            <span className={`block truncate text-xs text-slate-400 ${sm}`}>{sub}</span>
           </div>
         ))}
       </div>

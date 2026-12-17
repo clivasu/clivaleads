@@ -60,8 +60,8 @@ const groups = (s: AppDict["shell"]): NavGroup[] => [
   },
 ];
 
-const ACTIVE_COLOR = "#15803d"; // green-700
-const IDLE_COLOR = "#64748b"; // slate-500
+const ACTIVE_COLOR = "#ffffff"; // item ativo: fundo verde chapado, ícone branco
+const IDLE_COLOR = "#7e8192";
 
 export interface SidebarProps {
   orgName?: string;
@@ -98,8 +98,8 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
           "group flex items-center rounded-lg text-sm font-medium transition-colors",
           collapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2.5",
           active
-            ? "bg-white/70 text-emerald-700 shadow-sm ring-1 ring-white/70 backdrop-blur"
-            : "text-slate-600 hover:bg-white/50 hover:text-slate-900",
+            ? "bg-emerald-600 text-white"
+            : "text-[var(--shell-text)] hover:bg-[var(--shell-bg)] hover:text-slate-900",
         )}
       >
         <Icon
@@ -115,18 +115,17 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
   return (
     <aside
       className={cn(
-        "sticky top-3 z-30 m-3 hidden h-[calc(100vh-1.5rem)] shrink-0 flex-col overflow-hidden rounded-[28px] border border-white/60 bg-white/55 shadow-xl shadow-emerald-950/5 backdrop-blur-2xl transition-[width] duration-300 md:flex",
-        "before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-24 before:bg-gradient-to-b before:from-white/70 before:to-transparent",
+        "sticky top-0 z-30 hidden h-screen shrink-0 flex-col overflow-hidden border-r border-[var(--shell-line)] bg-white transition-[width] duration-300 md:flex",
         collapsed ? "w-[80px]" : "w-64",
       )}
     >
       {/* Logo + collapse */}
       <div
         className={cn(
-          "flex border-b border-white/50 px-4 py-4",
+          "flex border-b border-[var(--shell-line)] px-4",
           collapsed
-            ? "flex-col items-center gap-3"
-            : "items-center justify-between",
+            ? "flex-col items-center gap-3 py-4"
+            : "h-16 items-center justify-between",
         )}
       >
         <Link href="/dashboard" className="flex items-center gap-2">
@@ -135,7 +134,7 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
         <button
           onClick={() => setCollapsed((v) => !v)}
           aria-label={collapsed ? s.expand : s.collapse}
-          className="flex h-7 w-7 items-center justify-center rounded-full border bg-white text-slate-500 transition-colors hover:bg-slate-50"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--shell-line)] bg-white text-slate-500 transition-colors hover:bg-[var(--shell-bg)]"
         >
           <ArrowLeft2
             size={16}
@@ -149,7 +148,7 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
       <div className="px-3 pt-4">
         <button
           className={cn(
-            "flex w-full items-center rounded-xl border border-white/60 bg-white/50 backdrop-blur transition-colors hover:bg-white/70",
+            "flex w-full items-center rounded-lg border-2 border-[var(--shell-line)] bg-white transition-colors hover:bg-[var(--shell-bg)]",
             collapsed ? "justify-center p-2" : "gap-3 p-3",
           )}
           title={s.switchClinic}
@@ -211,7 +210,7 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
       </nav>
 
       {/* Bottom: settings + support + profile */}
-      <div className="border-t border-white/50 px-3 py-3">
+      <div className="border-t border-[var(--shell-line)] px-3 py-3">
         <div className="flex flex-col gap-1">
           {BOTTOM.map((item) => (
             <NavLink key={item.href} {...item} />
@@ -220,7 +219,7 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
             href="mailto:suporte@cliva.app"
             title={collapsed ? s.nav.support : undefined}
             className={cn(
-              "group flex items-center rounded-lg text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900",
+              "group flex items-center rounded-lg text-sm font-medium text-[var(--shell-text)] transition-colors hover:bg-[var(--shell-bg)] hover:text-slate-900",
               collapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2.5",
             )}
           >
@@ -232,7 +231,7 @@ export function Sidebar({ orgName, userName, userRole, isAdmin, avatarUrl, orgLo
 
         <div
           className={cn(
-            "mt-3 flex items-center border-t border-white/50 pt-3",
+            "mt-3 flex items-center border-t border-[var(--shell-line)] pt-3",
             collapsed ? "justify-center" : "gap-3 px-1",
           )}
         >

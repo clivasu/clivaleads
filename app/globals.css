@@ -38,6 +38,36 @@
   }
 }
 
+/* ===================== Painel: visual sólido =====================
+   Fundo cinza claro chapado, superfícies brancas, linhas finas cinza-azuladas,
+   sem vidro nem sombra. Vale só dentro do painel (.app-shell); site e funis
+   públicos não mudam. */
+.app-shell {
+  --shell-bg: #f5f6f7;
+  --shell-line: #e2e5ea;
+  --shell-ink: #2f3342;
+  --shell-text: #51576b;
+  --shell-muted: #7e8192;
+  --background: 210 11% 96.5%;
+  --border: 218 17% 90%;
+  --input: 218 17% 90%;
+  --foreground: 229 17% 22%;
+  --card-foreground: 229 17% 22%;
+  --muted-foreground: 232 8% 54%;
+  --ring: 160 84% 39%;
+  --primary: 161 94% 30%;
+  --primary-foreground: 0 0% 100%;
+  --accent: 210 11% 96.5%;
+  --secondary: 210 11% 96.5%;
+  --muted: 210 11% 96.5%;
+  color: var(--shell-ink);
+}
+/* cartões e caixas: contorno fino, sem sombra */
+.app-shell .shadow-sm, .app-shell .shadow { box-shadow: none; }
+.app-shell .border-slate-100 { border-color: #eceef2; }
+.app-shell .border-slate-200, .app-shell .border-slate-200\/70, .app-shell .border-slate-200\/80 { border-color: var(--shell-line); }
+.app-shell .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #eceef2; }
+
 /* Luzes da roleta "ligadas" — efeito letreiro (chase) */
 @keyframes bulb-run {
   0%, 12% {

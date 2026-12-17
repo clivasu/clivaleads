@@ -76,7 +76,7 @@ export function MobileNav({ orgName, userName, isAdmin }: { orgName?: string; us
                 const on = isActive(href);
                 return (
                   <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={on ? "page" : undefined}
-                    className={cn("flex min-h-12 items-center gap-2.5 rounded-xl px-3 py-3 text-sm font-medium", on ? "bg-emerald-50 text-emerald-700" : "bg-slate-50 text-slate-700")}>
+                    className={cn("flex min-h-12 items-center gap-2.5 rounded-xl px-3 py-3 text-sm font-medium", on ? "bg-emerald-600 text-white" : "bg-[var(--shell-bg)] text-slate-700")}>
                     <Icon size={20} variant="Bulk" color={on ? ACTIVE : IDLE} /> {label}
                   </Link>
                 );
@@ -93,7 +93,7 @@ export function MobileNav({ orgName, userName, isAdmin }: { orgName?: string; us
         </div>
       )}
 
-      <nav aria-label={s.mainNav} className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <nav aria-label={s.mainNav} className="fixed inset-x-0 bottom-0 z-50 border-t border-[var(--shell-line)] bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
         <div className="grid h-[60px] grid-cols-5">
           {TABS.map(({ href, label, Icon }) => {
             const on = isActive(href) && !open;

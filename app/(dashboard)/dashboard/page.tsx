@@ -29,20 +29,20 @@ function firstName(full: string): string {
 
 const KPI_STYLES: Record<string, { grad: string; icon: React.ReactNode }> = {
   patients: {
-    grad: "from-emerald-300 to-teal-200",
+    grad: "bg-emerald-50",
     icon: <Profile2User size={22} variant="Bulk" color="#065f46" />,
   },
   appointments: {
-    grad: "from-lime-200 to-green-200",
-    icon: <CalendarTick size={22} variant="Bulk" color="#3f6212" />,
+    grad: "bg-sky-50",
+    icon: <CalendarTick size={22} variant="Bulk" color="#0369a1" />,
   },
   revenue: {
-    grad: "from-green-200 to-emerald-200",
-    icon: <DollarCircle size={22} variant="Bulk" color="#065f46" />,
+    grad: "bg-amber-50",
+    icon: <DollarCircle size={22} variant="Bulk" color="#b45309" />,
   },
   doctors: {
-    grad: "from-emerald-100 to-teal-100",
-    icon: <Health size={22} variant="Bulk" color="#047857" />,
+    grad: "bg-violet-50",
+    icon: <Health size={22} variant="Bulk" color="#6d28d9" />,
   },
 };
 
@@ -112,21 +112,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           return (
             <div
               key={k.key}
-              className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${s.grad} p-5`}
+              className="relative overflow-hidden rounded-2xl border border-[var(--shell-line)] bg-white p-5"
             >
-              <div className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-white/20" />
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/70">
+                  <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${s.grad}`}>
                     {s.icon}
                   </span>
-                  <span className="text-sm font-medium text-slate-700">{w(k.title)}</span>
+                  <span className="text-sm font-semibold text-[var(--shell-text)]">{w(k.title)}</span>
                 </div>
-                <More size={18} color="#334155" className="rotate-90" />
+                <More size={18} color="#9ea5b8" className="rotate-90" />
               </div>
               <p className="text-3xl font-bold tracking-tight text-slate-900">{k.value}</p>
               <div className="mt-2 flex items-center gap-2 text-xs">
-                <span className="text-slate-600">{k.subtitle}</span>
+                <span className="text-[var(--shell-muted)]">{k.subtitle}</span>
                 <span
                   className={`inline-flex items-center gap-0.5 font-medium ${
                     k.trendUp ? "text-emerald-700" : "text-slate-500"
