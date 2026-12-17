@@ -6,6 +6,7 @@ import {
 } from "iconsax-reactjs";
 import { Bell, X, Repeat, MoreVertical, Pencil, Trash2, CalendarClock, Plus, UserPlus, Stethoscope, CircleHelp, Users, Lock } from "lucide-react";
 import { BlockModal, type BlockDraft } from "@/components/schedule/block-modal";
+import { GlassFab } from "@/components/schedule/glass-fab";
 import { holidayName } from "@/lib/booking/holidays";
 import type { BookingSettings } from "@/lib/booking/slots";
 import { type LeadPick,
@@ -112,7 +113,6 @@ export function ScheduleBoard({
   const [blocks, setBlocks] = useState<Block[]>(() => (demo ? seedBlocks() : dbMode ? initial!.blocks ?? [] : []));
   const blocksOn = !api && canManage && (demo || (dbMode && Boolean(initial?.blocksAvailable)));
   const [blockModal, setBlockModal] = useState<BlockDraft | null>(null);
-  const [fabOpen, setFabOpen] = useState(false);
 
   // Banco: a cada atualização vinda do servidor, a tela passa a refletir o banco.
   useEffect(() => {
@@ -301,7 +301,6 @@ export function ScheduleBoard({
   const newBlock = (kind: Block["kind"]) => {
     const h = view !== "month" && iso(cursor) === iso(now) ? clamp(Math.ceil(now.getHours() + now.getMinutes() / 60), DAY_START, DAY_END - 1) : 12;
     setBlockModal({ kind, title: "", doctorId: docFilter === "all" ? null : docFilter, date: iso(cursor), start: h, end: h + 1, allDay: false, notes: "" });
-    setFabOpen(false);
   };
   const openBlock = (id: string) => {
     const parts = blocks.filter((b) => b.id === id).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -440,30 +439,11 @@ export function ScheduleBoard({
           </button>
         </div>
       </div>
-      {/* Botão "+" no canto: no celular fica acima da barra de baixo. Com
-          bloqueios ligados, abre o menu (agendamento, bloqueio, lembrete). */}
+      {/* Botão "+" de vidro líquido no canto: no celular fica acima da barra de
+          baixo. Com bloqueios ligados, abre o menu (agendamento, bloqueio, lembrete). */}
       {tab === "cal" && docs.length > 0 && (
-        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 flex flex-col items-end gap-2 md:bottom-6 md:right-6">
-          {fabOpen && (
-            <>
-              <button aria-hidden tabIndex={-1} className="fixed inset-0 -z-10 cursor-default bg-slate-900/10" onClick={() => setFabOpen(false)} />
-              {([
-                { k: "reminder", label: "Novo lembrete", icon: Bell, run: () => newBlock("reminder") },
-                { k: "block", label: "Bloqueio de horário", icon: Lock, run: () => newBlock("block") },
-                { k: "appt", label: "Novo agendamento", icon: CalendarClock, run: () => { setFabOpen(false); openNew({ date: iso(cursor) }); } },
-              ] as const).map((it) => (
-                <button key={it.k} onClick={it.run} className="flex items-center gap-2.5">
-                  <span className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm">{it.label}</span>
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-600 text-white shadow-[0_6px_16px_-6px_rgba(5,150,105,0.7)]"><it.icon className="h-5 w-5" /></span>
-                </button>
-              ))}
-            </>
-          )}
-          <button onClick={() => (blocksOn ? setFabOpen((o) => !o) : openNew({ date: iso(cursor) }))} aria-label={fabOpen ? "Fechar menu" : "Adicionar"} aria-expanded={blocksOn ? fabOpen : undefined}
-            className={cn("flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-[0_10px_24px_-8px_rgba(5,150,105,0.7)] transition-transform active:scale-95", !blocksOn && "md:hidden")}>
-            <Plus className={cn("h-6 w-6 transition-transform", fabOpen && "rotate-45")} />
-          </button>
-        </div>
+        <GlassFab menu={blocksOn} dateLabel={cursor.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}
+          onAppointment={() => openNew({ date: iso(cursor) })} onBlock={() => newBlock("block")} onReminder={() => newBlock("reminder")} />
       )}
 
       {tab === "hist" ? (

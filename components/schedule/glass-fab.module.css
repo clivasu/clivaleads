@@ -1,0 +1,316 @@
+/* Botão "+" da agenda em vidro líquido (pérola e menta, as cores da Cliva).
+   Botão: vidro teal com líquido menta se mexendo por dentro, aro metálico e
+   um brilho que segue o dedo/mouse. Menu: folha de vidro pérola que nasce do
+   próprio botão, com mola, e um realce que desliza até o item apontado. */
+
+.dock {
+  --teal-1: #1a9c90;
+  --teal-2: #0e8481;
+  --teal-3: #0b6e6e;
+  --mint: #8ee2c0;
+  --mint-2: #34be90;
+  --pearl: #f5f8f7;
+  --ink: #0f2a29;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.34, 1.45, .5, 1);
+  /* mola de verdade onde o navegador entende linear(); senão fica a curva acima */
+  --spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1);
+  position: fixed;
+  right: 1rem;
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .75rem;
+}
+@media (min-width: 768px) {
+  .dock { right: 1.5rem; bottom: 1.5rem; }
+  .dock[data-desktop-hidden="true"] { display: none; }
+}
+
+/* ---------- fundo quando o menu abre: leve desfoque, sem escurecer muito ---------- */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(900px 600px at 100% 100%, rgba(142, 226, 192, .16), rgba(15, 42, 41, .06) 60%);
+  -webkit-backdrop-filter: blur(3px) saturate(1.1);
+  backdrop-filter: blur(3px) saturate(1.1);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .35s var(--ease-out);
+}
+.dock[data-open="true"] .scrim { opacity: 1; pointer-events: auto; }
+
+/* ---------- folha de vidro pérola ---------- */
+.sheet {
+  position: relative;
+  isolation: isolate;
+  width: min(19rem, calc(100vw - 2rem));
+  padding: .5rem;
+  border-radius: 1.6rem;
+  color: var(--ink);
+  background:
+    radial-gradient(140% 90% at 100% 100%, rgba(142, 226, 192, .32), transparent 55%),
+    linear-gradient(165deg, rgba(255, 255, 255, .80), rgba(245, 248, 247, .56));
+  -webkit-backdrop-filter: blur(28px) saturate(1.9) brightness(1.04);
+  backdrop-filter: blur(28px) saturate(1.9) brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    inset 0 -1px 0 rgba(16, 94, 84, .06),
+    0 1px 2px rgba(15, 42, 41, .06),
+    0 30px 60px -24px rgba(10, 76, 77, .38);
+  transform-origin: calc(100% - 1.75rem) calc(100% + 2.5rem);
+  transform: translateY(14px) scale(.35);
+  filter: blur(6px);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform .32s var(--ease-out),
+    filter .25s var(--ease-out),
+    opacity .2s var(--ease-out),
+    visibility 0s linear .32s;
+}
+.dock[data-open="true"] .sheet {
+  transform: none;
+  filter: none;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform .62s var(--spring),
+    filter .3s var(--ease-out),
+    opacity .22s var(--ease-out),
+    visibility 0s;
+}
+/* aro metálico (prata com reflexo menta) só na borda */
+.sheet::before,
+.fab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 3;
+  background: conic-gradient(from 210deg, #fff, #d4e6df 12%, #8fd9bd 24%, #fff 36%, #b8cdc7 52%, #eaf7f1 66%, #7fcfb5 80%, #fff);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .45rem .7rem .55rem;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #4b6b66;
+}
+.head span:last-child {
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #0c7676;
+}
+.head span:last-child::first-letter { text-transform: uppercase; }
+
+.list { position: relative; display: flex; flex-direction: column; gap: .15rem; }
+
+/* realce que desliza até o item apontado */
+.glide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 1.1rem;
+  background: linear-gradient(160deg, rgba(255, 255, 255, .9), rgba(218, 246, 234, .7));
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(142, 226, 192, .55), 0 6px 16px -10px rgba(10, 99, 100, .45);
+  opacity: 0;
+  transition: transform .45s var(--spring), height .3s var(--ease-out), opacity .2s ease;
+  pointer-events: none;
+}
+.glide[data-on="true"] { opacity: 1; }
+
+.item {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: .75rem;
+  width: 100%;
+  padding: .6rem .7rem;
+  border-radius: 1.1rem;
+  text-align: left;
+  outline: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity .2s ease, transform .3s var(--ease-out);
+}
+.dock[data-open="true"] .item {
+  opacity: 1;
+  transform: none;
+  transition: opacity .3s ease calc(60ms + var(--i) * 45ms), transform .55s var(--spring) calc(40ms + var(--i) * 45ms);
+}
+.item:focus-visible { box-shadow: 0 0 0 2px rgba(14, 132, 129, .55); }
+.item:active .chip { transform: scale(.9); }
+
+.title { display: block; font-size: .9rem; font-weight: 650; line-height: 1.2; color: var(--ink); }
+.hint { display: block; margin-top: .1rem; font-size: .72rem; line-height: 1.3; color: #5c7672; }
+
+/* ícone em gota de vidro menta */
+.chip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: .95rem;
+  color: var(--teal-3);
+  background: linear-gradient(160deg, #ffffff, #dff5ec);
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(142, 226, 192, .7), 0 4px 10px -6px rgba(10, 99, 100, .5);
+  transition: transform .4s var(--spring);
+}
+.chip[data-primary="true"] {
+  color: #fff;
+  background:
+    radial-gradient(120% 90% at 30% 10%, rgba(142, 226, 192, .65), transparent 55%),
+    linear-gradient(170deg, var(--teal-1), var(--teal-3));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -4px 8px rgba(4, 52, 52, .3), 0 6px 14px -6px rgba(11, 110, 110, .7);
+}
+
+.kbd {
+  display: none;
+  min-width: 1.4rem;
+  padding: .1rem .35rem;
+  border-radius: .45rem;
+  font: 600 .68rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+  color: #4b6b66;
+  background: rgba(255, 255, 255, .7);
+  box-shadow: inset 0 0 0 1px rgba(15, 42, 41, .1), 0 1px 0 rgba(15, 42, 41, .08);
+}
+@media (hover: hover) and (pointer: fine) {
+  .kbd { display: inline-block; }
+}
+
+/* ---------- o botão: gota de vidro teal com líquido menta ---------- */
+.fabWrap {
+  transition: transform .5s var(--spring);
+  animation: arrive .9s var(--spring) backwards;
+}
+.fabWrap[data-compact="true"] { transform: translateY(6px) scale(.84); }
+@keyframes arrive { from { transform: translateY(18px) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.fab {
+  --mx: 32%;
+  --my: 18%;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 999px;
+  overflow: hidden;
+  color: #fff;
+  background:
+    radial-gradient(120% 120% at 28% 8%, rgba(142, 226, 192, .38), transparent 50%),
+    linear-gradient(165deg, rgba(23, 149, 138, .9), rgba(11, 110, 110, .96) 55%, rgba(8, 88, 89, .98));
+  -webkit-backdrop-filter: blur(14px) saturate(1.8);
+  backdrop-filter: blur(14px) saturate(1.8);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, .6),
+    inset 0 -10px 18px rgba(4, 52, 52, .35),
+    0 1px 2px rgba(10, 76, 77, .3),
+    0 18px 34px -14px rgba(11, 110, 110, .7),
+    0 0 0 6px rgba(142, 226, 192, .16);
+  transition: transform .55s var(--spring), box-shadow .3s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.fab:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, .7),
+    inset 0 -10px 18px rgba(4, 52, 52, .3),
+    0 1px 2px rgba(10, 76, 77, .3),
+    0 24px 40px -14px rgba(11, 110, 110, .75),
+    0 0 0 8px rgba(142, 226, 192, .22);
+}
+/* apertar "amassa" a gota; ao soltar ela volta com a mola */
+.fab:active { transform: scale(.9, .86); transition-duration: .12s; }
+.fab:focus-visible { outline: none; box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(14, 132, 129, .7), 0 18px 34px -14px rgba(11, 110, 110, .7); }
+
+/* líquido menta e pérola se mexendo devagar dentro da gota */
+.liquid { position: absolute; inset: -30%; z-index: 0; filter: blur(7px); pointer-events: none; }
+.liquid::before,
+.liquid::after {
+  content: "";
+  position: absolute;
+  border-radius: 46% 54% 58% 42% / 48% 40% 60% 52%;
+  mix-blend-mode: screen;
+}
+.liquid::before {
+  width: 62%;
+  height: 62%;
+  left: 8%;
+  top: 40%;
+  background: radial-gradient(circle at 40% 40%, rgba(142, 226, 192, .55), rgba(52, 190, 144, 0) 70%);
+  animation: drift-a 7s ease-in-out infinite alternate;
+}
+.liquid::after {
+  width: 48%;
+  height: 48%;
+  right: 6%;
+  top: 14%;
+  background: radial-gradient(circle at 50% 50%, rgba(234, 247, 241, .45), rgba(142, 226, 192, 0) 70%);
+  animation: drift-b 9s ease-in-out infinite alternate;
+}
+@keyframes drift-a {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(18%, -16%) rotate(120deg); }
+  100% { transform: translate(-6%, -30%) rotate(220deg); }
+}
+@keyframes drift-b {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(-22%, 26%) rotate(-90deg); }
+  100% { transform: translate(-30%, 8%) rotate(-200deg); }
+}
+
+/* reflexo de cima + brilho que segue o ponteiro */
+.fab::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 45% at 50% 6%, rgba(255, 255, 255, .55), transparent 70%),
+    radial-gradient(42px circle at var(--mx) var(--my), rgba(255, 255, 255, .45), transparent 70%);
+  mix-blend-mode: soft-light;
+}
+.icon {
+  position: relative;
+  z-index: 4;
+  width: 1.6rem;
+  height: 1.6rem;
+  filter: drop-shadow(0 1px 1px rgba(4, 52, 52, .35));
+  transition: transform .6s var(--spring);
+}
+.dock[data-open="true"] .icon { transform: rotate(135deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fabWrap { animation: none; }
+  .liquid::before, .liquid::after { animation: none; }
+  .sheet, .dock[data-open="true"] .sheet { transform: none; filter: none; transition: opacity .15s linear, visibility 0s; }
+  .item, .dock[data-open="true"] .item { transform: none; transition: opacity .15s linear; }
+  .fab, .fab:hover, .fab:active, .icon, .glide, .fabWrap { transition: none; }
+}
