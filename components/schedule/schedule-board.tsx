@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Calendar as CalIcon, ArrowLeft2, ArrowRight2, Filter, ArrowDown2, Add,
+  ArrowLeft2, ArrowRight2, Filter, ArrowDown2, Add,
 } from "iconsax-reactjs";
-import { Bell, X, Repeat, MoreVertical, Pencil, Trash2, CalendarClock, Plus, UserPlus, Stethoscope, CircleHelp } from "lucide-react";
+import { Bell, X, Repeat, MoreVertical, Pencil, Trash2, CalendarClock, Plus, UserPlus, Stethoscope, CircleHelp, Users } from "lucide-react";
+import { holidayName } from "@/lib/booking/holidays";
+import type { BookingSettings } from "@/lib/booking/slots";
 import { type LeadPick,
   doctors as seedDoctors, patients as seedPatients, PROCEDURES as seedProcedures,
   STATUS_META, DAY_START, DAY_END, fmtHour, iso, addDays, seedAppointments,
@@ -27,9 +29,39 @@ import { useSegText } from "@/components/i18n/provider";
 import { TourDone, TourTip, markTourSeen, tourSeen, useTourText } from "@/components/schedule/agenda-tour";
 
 const ROW_H = 76;
+// Riscado de "fora do expediente", igual ao das agendas profissionais.
+const HATCH: React.CSSProperties = { backgroundColor: "#fafbfc", backgroundImage: "repeating-linear-gradient(-45deg, #e2e5ea 0 1px, transparent 1px 9px)" };
 const HOURS = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+
+// Expediente da clínica (o mesmo do agendamento online): o que fica fora dele
+// aparece riscado na agenda. Sem regra (área da equipe), nada é riscado.
+export type OpenRule = Pick<BookingSettings, "hours" | "blocked_dates" | "skip_holidays">;
+const hhOf = (t: string) => Number(t.slice(0, 2)) + Number(t.slice(3, 5)) / 60;
+function openWindows(rule: OpenRule | undefined, date: string): [number, number][] | null {
+  if (!rule) return null;
+  if (rule.blocked_dates.includes(date) || (rule.skip_holidays && holidayName(date))) return [];
+  const h = rule.hours[new Date(`${date}T12:00:00Z`).getUTCDay()];
+  if (!h?.open) return [];
+  const out: [number, number][] = [];
+  const bs = h.break_start ? hhOf(h.break_start) : null, be = h.break_end ? hhOf(h.break_end) : null;
+  for (const w of h.ranges ?? [{ start: h.start, end: h.end }]) {
+    const a = hhOf(w.start), b = hhOf(w.end);
+    if (bs !== null && be !== null && bs < b && be > a) { if (bs > a) out.push([a, bs]); if (b > be) out.push([be, b]); }
+    else out.push([a, b]);
+  }
+  return out.sort((x, y) => x[0] - y[0]);
+}
+// Trechos fechados entre o começo e o fim da grade.
+function closedBlocks(open: [number, number][] | null): [number, number][] {
+  if (!open) return [];
+  const out: [number, number][] = [];
+  let t = DAY_START;
+  for (const [a, b] of open) { if (a > t) out.push([t, Math.min(a, DAY_END)]); t = Math.max(t, b); }
+  if (t < DAY_END) out.push([t, DAY_END]);
+  return out.filter(([a, b]) => b > a);
+}
 
 function startOfWeek(d: Date) {
   const x = new Date(d);
@@ -51,8 +83,9 @@ export interface ScheduleApi {
 export interface ScheduleRequest { key: number; draft: Partial<ApptDraft> }
 
 export function ScheduleBoard({
-  demo = true, storageKey, initial, initialDate, sales, api, canManage = true, onlyDoctorId, onOpenPatient, request, proPlan,
+  demo = true, storageKey, initial, initialDate, sales, api, canManage = true, onlyDoctorId, onOpenPatient, request, proPlan, openRule,
 }: {
+  openRule?: OpenRule; // expediente da clínica, para riscar o que é fora dele
   proPlan?: { key: PlanKey; limit: number }; // limite de profissionais do plano (sem = sem limite)
   demo?: boolean; storageKey?: string; initial?: ScheduleData; initialDate?: string; sales?: AgendaSales;
   api?: ScheduleApi; canManage?: boolean; onlyDoctorId?: string; onOpenPatient?: (id: string) => void; request?: ScheduleRequest;
@@ -332,7 +365,7 @@ export function ScheduleBoard({
   };
 
   return (
-    <div className="rounded-2xl border bg-white shadow-sm">
+    <div className="-mx-4 border-y border-[var(--shell-line,#e2e5ea)] bg-white sm:mx-0 sm:rounded-2xl sm:border">
       {/* notificação */}
       {upcoming && dismissedNotif !== notifKey && (
         <div className="mx-4 mt-4 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
@@ -356,51 +389,61 @@ export function ScheduleBoard({
       {dbMode && storageKey && !api && <LocalImportBanner orgKey={storageKey} />}
 
       {/* tabs */}
-      <div className="flex flex-wrap items-center gap-x-6 border-b px-4 sm:px-6">
-        <button onClick={() => setTab("cal")} className={cn("border-b-2 py-4 text-sm font-semibold", tab === "cal" ? "border-emerald-500 text-emerald-600" : "border-transparent text-slate-400")}>Calendário</button>
-        <button onClick={() => setTab("hist")} className={cn("border-b-2 py-4 text-sm font-medium", tab === "hist" ? "border-emerald-500 text-emerald-600" : "border-transparent text-slate-400")}>Histórico</button>
-        <div className="my-2 flex w-full gap-2 sm:ml-auto sm:w-auto">
+      <div className="flex items-center gap-x-6 border-b border-[var(--shell-line,#e2e5ea)] px-4 sm:px-6">
+        <button onClick={() => setTab("cal")} className={cn("-mb-px border-b-2 py-3.5 text-sm font-semibold", tab === "cal" ? "border-emerald-600 text-emerald-700" : "border-transparent text-slate-500 hover:text-slate-800")}>Calendário</button>
+        <button onClick={() => setTab("hist")} className={cn("-mb-px border-b-2 py-3.5 text-sm font-semibold", tab === "hist" ? "border-emerald-600 text-emerald-700" : "border-transparent text-slate-500 hover:text-slate-800")}>Histórico</button>
+        <div className="ml-auto flex items-center gap-2 py-2">
           {docs.length > 0 && (
-            <button onClick={() => { setTab("cal"); if (view === "month") setView("day"); setTour(1); }} className="flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50">
-              <CircleHelp className="h-4 w-4" /> {tt.replay}
+            <button onClick={() => { setTab("cal"); if (view === "month") setView("day"); setTour(1); }} aria-label={tt.replay} title={tt.replay}
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border-2 border-[var(--shell-line,#e2e5ea)] px-2.5 text-sm font-semibold text-slate-600 hover:bg-[var(--shell-bg,#f5f6f7)]">
+              <CircleHelp className="h-4 w-4" /> <span className="hidden sm:inline">{tt.replay}</span>
             </button>
           )}
-          <button onClick={() => openNew({ date: iso(cursor) })} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 sm:flex-none">
+          <button onClick={() => openNew({ date: iso(cursor) })} className="hidden h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 sm:flex">
             <Add size={18} color="#fff" /> Novo agendamento
           </button>
         </div>
       </div>
+      {/* celular: botão redondo de novo agendamento, acima da barra de baixo */}
+      {tab === "cal" && (
+        <button onClick={() => openNew({ date: iso(cursor) })} aria-label="Novo agendamento"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-[0_10px_24px_-8px_rgba(5,150,105,0.7)] active:scale-95 sm:hidden">
+          <Plus className="h-6 w-6" />
+        </button>
+      )}
 
       {tab === "hist" ? (
         <History appts={appts} patientOf={patientOf} procColorOf={procColorOf} onOpen={setSelectedId} onEdit={openApptEdit} onDelete={deleteAppt} />
       ) : (
         <>
-          {/* controls */}
-          <div className="flex flex-wrap items-center gap-3 px-6 py-4">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100"><CalIcon size={18} variant="Bulk" color="#475569" /></span>
-            <p className="text-sm text-slate-500"><span className="font-semibold text-slate-800">{filtered.length}</span> agendamentos</p>
+          {/* controls: navegação à esquerda; visão e filtros à direita */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-[var(--shell-line,#e2e5ea)] px-3 py-2.5 sm:px-6">
+            <div className="flex min-w-0 items-center gap-1">
+              <button onClick={() => { const d = new Date(); d.setHours(0, 0, 0, 0); setCursor(d); }} className="h-8 rounded-lg border-2 border-[var(--shell-line,#e2e5ea)] px-3 text-sm font-semibold text-slate-700 hover:bg-[var(--shell-bg,#f5f6f7)]">Hoje</button>
+              <button onClick={() => shift(-1)} aria-label="Anterior" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-[var(--shell-bg,#f5f6f7)]"><ArrowLeft2 size={16} color="currentColor" /></button>
+              <button onClick={() => shift(1)} aria-label="Próximo" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-[var(--shell-bg,#f5f6f7)]"><ArrowRight2 size={16} color="currentColor" /></button>
+              <span className="truncate text-sm font-semibold text-slate-800 first-letter:uppercase">{dateLabel}</span>
+              <span className="hidden whitespace-nowrap text-xs text-slate-400 md:inline">· {filtered.length} agendamentos</span>
+            </div>
 
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <button onClick={() => { const d = new Date(); d.setHours(0, 0, 0, 0); setCursor(d); }} className="rounded-lg border px-3 py-1.5 text-sm font-medium text-emerald-600">Hoje</button>
-              <button onClick={() => shift(-1)} className="flex h-8 w-8 items-center justify-center rounded-lg border text-slate-500 hover:bg-slate-50"><ArrowLeft2 size={16} color="currentColor" /></button>
-              <button onClick={() => shift(1)} className="flex h-8 w-8 items-center justify-center rounded-lg border text-slate-500 hover:bg-slate-50"><ArrowRight2 size={16} color="currentColor" /></button>
-              <span className="min-w-[120px] text-sm font-semibold capitalize text-slate-800">{dateLabel}</span>
-
-              <div className="flex rounded-lg bg-slate-100 p-1 text-sm font-medium">
+            <div className="ml-auto flex items-center gap-1.5">
+              <div className="flex rounded-lg border-2 border-[var(--shell-line,#e2e5ea)] bg-white p-0.5 text-sm font-semibold">
                 {(["day", "week", "month"] as View[]).map((v) => (
-                  <button key={v} onClick={() => setView(v)} className={cn("rounded-md px-3 py-1 transition-colors", view === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}>
+                  <button key={v} onClick={() => setView(v)} className={cn("rounded-md px-2.5 py-1 transition-colors sm:px-3", view === v ? "bg-emerald-600 text-white" : "text-slate-500 hover:text-slate-800")}>
                     {v === "day" ? "Dia" : v === "week" ? "Semana" : "Mês"}
                   </button>
                 ))}
               </div>
 
               <div className="relative">
-                <button onClick={() => setShowDocMenu((s) => !s)} className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-50">
-                  {docFilter === "all" ? "Todos os profissionais" : docs.find((d) => d.id === docFilter)?.name}
-                  <ArrowDown2 size={14} color="currentColor" />
+                <button onClick={() => setShowDocMenu((s) => !s)} aria-label="Profissionais" title="Profissionais"
+                  className={cn("flex h-9 items-center gap-1.5 rounded-lg border-2 px-2 text-sm font-semibold hover:bg-[var(--shell-bg,#f5f6f7)] sm:px-3", docFilter === "all" ? "border-[var(--shell-line,#e2e5ea)] text-slate-600" : "border-emerald-300 text-emerald-700")}>
+                  <Users className="h-4 w-4 sm:hidden" />
+                  <span className="hidden max-w-[160px] truncate sm:inline">{docFilter === "all" ? "Todos os profissionais" : docs.find((d) => d.id === docFilter)?.name}</span>
+                  <ArrowDown2 size={14} color="currentColor" className="hidden sm:block" />
                 </button>
                 {showDocMenu && (
-                  <div className="absolute right-0 z-30 mt-1 w-56 rounded-lg border bg-white p-1 shadow-lg">
+                  <div className="absolute right-0 z-30 mt-1 w-56 rounded-xl border bg-white p-1 shadow-lg">
                     <button onClick={() => { setDocFilter("all"); setShowDocMenu(false); }} className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-slate-50">Todos os profissionais</button>
                     {docs.map((d) => (
                       <button key={d.id} onClick={() => { setDocFilter(d.id); setShowDocMenu(false); }} className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-slate-50">{d.name}</button>
@@ -410,11 +453,12 @@ export function ScheduleBoard({
               </div>
 
               <div className="relative">
-                <button onClick={() => setShowFilters((s) => !s)} className={cn("flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-slate-50", procFilter.size > 0 ? "border-emerald-300 text-emerald-600" : "text-slate-600")}>
-                  <Filter size={16} variant="Bulk" color={procFilter.size > 0 ? "#059669" : "#64748b"} /> Filtros {procFilter.size > 0 && `(${procFilter.size})`}
+                <button onClick={() => setShowFilters((s) => !s)} aria-label="Filtros" title="Filtros"
+                  className={cn("flex h-9 items-center gap-1.5 rounded-lg border-2 px-2 text-sm font-semibold hover:bg-[var(--shell-bg,#f5f6f7)] sm:px-3", procFilter.size > 0 ? "border-emerald-300 text-emerald-700" : "border-[var(--shell-line,#e2e5ea)] text-slate-600")}>
+                  <Filter size={16} variant="Bulk" color={procFilter.size > 0 ? "#059669" : "#64748b"} /> <span className="hidden sm:inline">Filtros</span>{procFilter.size > 0 && <span className="text-xs">{procFilter.size}</span>}
                 </button>
                 {showFilters && (
-                  <div className="absolute right-0 z-30 mt-1 w-60 rounded-lg border bg-white p-3 shadow-lg">
+                  <div className="absolute right-0 z-30 mt-1 w-60 rounded-xl border bg-white p-3 shadow-lg">
                     <p className="mb-2 text-xs font-semibold text-slate-500">Procedimentos</p>
                     <div className="flex flex-col gap-1">
                       {procs.map((p) => (
@@ -434,14 +478,13 @@ export function ScheduleBoard({
 
           {/* A legenda de cores fica escondida: as cores de cada procedimento
               aparecem na lista de Filtros, junto do nome. */}
-          <div className="pb-1" />
 
           {docs.length === 0 && !canManage ? (
             <p className="px-6 pb-10 pt-4 text-sm text-slate-500">A clínica ainda não cadastrou profissionais na agenda.</p>
           ) : docs.length === 0 ? (
             <AgendaSetup procedures={procs} onAddDoctor={addDoctor} onAddProcedure={addProcedure} onDeleteProcedure={deleteProcedure} />
           ) : view === "month" ? (
-            <MonthGrid cursor={cursor} appts={filtered} procColorOf={procColorOf} onOpenDay={(d) => { setCursor(d); setView("day"); }} onOpenAppt={setSelectedId} />
+            <MonthGrid cursor={cursor} appts={filtered} openOf={(d) => openWindows(openRule, d)} procColorOf={procColorOf} onOpenDay={(d) => { setCursor(d); setView("day"); }} onOpenAppt={setSelectedId} />
           ) : (
             <TimeGrid
               view={view}
@@ -455,6 +498,7 @@ export function ScheduleBoard({
               onMove={moveAppt}
               tourSlot={tourSlot}
               onSkipTour={skipTour}
+              openOf={(d) => openWindows(openRule, d)}
               onCreate={(colKey, time) => openNew(view === "day"
                 ? { doctorId: colKey, date: iso(cursor), start: time }
                 : { doctorId: docFilter === "all" ? docs[0]?.id : docFilter, date: colKey, start: time })}
@@ -504,8 +548,9 @@ export function ScheduleBoard({
 /* ============================ TIME GRID (Dia / Semana) ============================ */
 
 function TimeGrid({
-  view, cursor, doctors: docs, appts, patientOf, procColorOf, now, onOpen, onMove, onCreate, tourSlot, onSkipTour,
+  view, cursor, doctors: docs, appts, patientOf, procColorOf, now, onOpen, onMove, onCreate, tourSlot, onSkipTour, openOf,
 }: {
+  openOf?: (date: string) => [number, number][] | null;
   tourSlot?: { colKey: string; hour: number } | null;
   onSkipTour?: () => void;
   view: "day" | "week";
@@ -538,8 +583,11 @@ function TimeGrid({
     ? docs.map((d) => ({ key: d.id, title: d.name, sub: "", avatar: d.initials, avatarColor: d.avatarColor }))
     : Array.from({ length: 7 }, (_, i) => {
         const d = addDays(weekStart, i);
-        return { key: iso(d), title: WEEKDAYS[i], sub: d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }), avatar: "", avatarColor: "" };
+        return { key: iso(d), title: WEEKDAYS[i], sub: String(d.getDate()), avatar: "", avatarColor: "" };
       });
+  const todayKey = iso(now);
+  const isTodayCol = (key: string) => (view === "week" ? key === todayKey : iso(cursor) === todayKey);
+  const closedOf = (key: string) => closedBlocks(openOf ? openOf(view === "week" ? key : iso(cursor)) : null);
 
   const inCol = (a: Appt, colKey: string) =>
     view === "day" ? a.doctorId === colKey && a.date === iso(cursor) : a.date === colKey;
@@ -554,46 +602,70 @@ function TimeGrid({
   };
 
   const bodyH = HOURS.length * ROW_H;
-  const showNow = view === "day" && iso(now) === iso(cursor);
+  const showNow = view === "day" ? iso(now) === iso(cursor) : columns.some((c) => c.key === todayKey);
+  const nowColIdx = view === "week" ? columns.findIndex((c) => c.key === todayKey) : -1;
+  // largura mínima por coluna: no celular cabe mais sem apertar o card
+  const minW = (view === "week" ? 96 : 140) * columns.length + 48;
+  // Semana no celular: rola de lado até o dia de hoje aparecer.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const weekKey = view === "week" ? iso(weekStart) : "";
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !weekKey || el.scrollWidth <= el.clientWidth) return;
+    const col = el.querySelector<HTMLElement>("[data-today-col]");
+    if (col) el.scrollLeft = Math.max(0, col.offsetLeft - 56);
+  }, [weekKey]);
   const nowDec = now.getHours() + now.getMinutes() / 60;
 
   return (
-    <div className="overflow-x-auto">
-      <div className="min-w-[720px]">
+    <div ref={scrollRef} className="overflow-x-auto overscroll-x-contain">
+      <div style={{ minWidth: minW }}>
         {/* headers */}
-        <div className="flex border-b">
-          <div className="w-16 shrink-0" />
-          {columns.map((c) => (
-            <div key={c.key} className="flex flex-1 items-center gap-2 border-l px-3 py-3">
-              {c.avatar ? <span className={cn("flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold", c.avatarColor)}>{c.avatar}</span> : null}
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-slate-800">{c.title}</p>
-                {c.sub && <p className="text-[11px] text-slate-400">{c.sub}</p>}
+        <div className="flex border-b border-[var(--shell-line,#e2e5ea)]">
+          <div className="sticky left-0 z-[15] w-12 shrink-0 bg-white sm:w-14" />
+          {columns.map((c) => {
+            const today = view === "week" && c.key === todayKey;
+            return (
+              <div key={c.key} data-today-col={today || undefined} className={cn("flex flex-1 items-center gap-2 border-l border-[var(--shell-line,#e2e5ea)] px-2 py-2.5 sm:px-3", view === "week" && "flex-col gap-0.5", today && "bg-[#f5f6f7]")}>
+                {c.avatar ? <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold", c.avatarColor)}>{c.avatar}</span> : null}
+                {view === "week" ? (
+                  <>
+                    <span className={cn("text-[11px] font-semibold uppercase tracking-wide", today ? "text-emerald-700" : "text-slate-400")}>{c.title}</span>
+                    <span className={cn("flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold", today ? "bg-emerald-600 text-white" : "text-slate-700")}>{c.sub}</span>
+                  </>
+                ) : (
+                  <p className="min-w-0 truncate text-sm font-semibold text-slate-800">{c.title}</p>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* body */}
         <div className="flex">
-          <div className="w-16 shrink-0">
+          <div className="sticky left-0 z-[15] w-12 shrink-0 border-r border-[var(--shell-line,#e2e5ea)] bg-white sm:w-14">
             <div className="relative" style={{ height: bodyH }}>
               {HOURS.map((h, i) => (
-                <div key={h} className="absolute right-2 text-xs text-slate-400" style={{ top: i * ROW_H - 7 }}>{fmtHour(h)}</div>
+                <span key={h} className="absolute right-1.5 text-[10px] font-medium tabular-nums leading-none text-slate-400 sm:right-2 sm:text-[11px]" style={{ top: i * ROW_H + 5 }}>{fmtHour(h)}</span>
               ))}
             </div>
           </div>
 
           <div ref={bodyRef} className="relative flex flex-1">
-            {columns.map((c) => (
-              <div key={c.key} className="relative flex-1 border-l" style={{ height: bodyH }}>
+            {columns.map((c, ci) => (
+              <div key={c.key} className={cn("relative flex-1", ci > 0 && "border-l border-[var(--shell-line,#e2e5ea)]", isTodayCol(c.key) && view === "week" && "bg-[#f5f6f7]/70")} style={{ height: bodyH }}>
+                {closedOf(c.key).map(([a, b]) => (
+                  <div key={a} aria-hidden className="pointer-events-none absolute inset-x-0" style={{ top: (a - DAY_START) * ROW_H, height: (b - a) * ROW_H, ...HATCH }} />
+                ))}
                 {HOURS.map((h, i) => (
                   <div
                     key={h}
-                    className="absolute inset-x-0 cursor-copy border-t border-slate-100 hover:bg-emerald-50/40"
+                    className="absolute inset-x-0 cursor-copy border-t border-[#eceef2] hover:bg-emerald-50/50"
                     style={{ top: i * ROW_H, height: ROW_H }}
                     onClick={() => onCreate(c.key, h)}
-                  />
+                  >
+                    <span aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-[#f0f2f5]" />
+                  </div>
                 ))}
                 {tourSlot && tourSlot.colKey === c.key && (() => {
                   const colIdx = columns.findIndex((x) => x.key === c.key);
@@ -639,16 +711,16 @@ function TimeGrid({
                         }
                         drag.current = null; setGhost(null);
                       }}
-                      className="absolute inset-x-1 cursor-grab overflow-hidden rounded-lg border-l-4 bg-white px-2.5 py-1.5 shadow-sm active:cursor-grabbing"
-                      style={{ top: (a.start - DAY_START) * ROW_H + 2, height: (a.end - a.start) * ROW_H - 4, borderLeftColor: color, background: `${color}10` }}
+                      className="absolute inset-x-1 z-[5] cursor-grab overflow-hidden rounded-md border-l-[3px] px-2 py-1 active:cursor-grabbing"
+                      style={{ top: (a.start - DAY_START) * ROW_H + 2, height: (a.end - a.start) * ROW_H - 4, borderLeftColor: color, background: `color-mix(in srgb, ${color} 12%, white)` }}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="truncate text-sm font-semibold text-slate-800">{patient?.name}</span>
-                        <span className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-slate-500">
-                          <span className="h-1.5 w-1.5 rounded-full" style={{ background: st.dot }} />{st.label}
+                        <span className="truncate text-[13px] font-semibold text-slate-800">{patient?.name}</span>
+                        <span title={st.label} className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-slate-500">
+                          <span className="h-1.5 w-1.5 rounded-full" style={{ background: st.dot }} /><span className={cn("hidden", view === "day" && "md:inline")}>{st.label}</span>
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500">{fmtHour(a.start)} – {fmtHour(a.end)}</p>
+                      <p className="truncate whitespace-nowrap text-[11px] tabular-nums text-slate-500">{fmtHour(a.start)}<span className={cn(view === "week" && "hidden sm:inline")}> – {fmtHour(a.end)}</span></p>
                       <div className="mt-0.5 flex items-center gap-1">
                         <span className="inline-block truncate rounded px-1.5 py-0.5 text-[10px] font-medium" style={{ background: `${color}22`, color }}>{a.procedure}</span>
                         {a.isReturn && <span className="flex items-center gap-0.5 rounded bg-amber-100 px-1 py-0.5 text-[9px] font-semibold text-amber-700"><Repeat className="h-2.5 w-2.5" />Retorno</span>}
@@ -659,10 +731,11 @@ function TimeGrid({
               </div>
             ))}
 
-            {showNow && (
-              <div className="pointer-events-none absolute inset-x-0 z-10 flex items-center" style={{ top: (nowDec - DAY_START) * ROW_H }}>
-                <span className="rounded bg-rose-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">{fmtHour(nowDec)}</span>
-                <div className="h-px flex-1 bg-rose-500" />
+            {showNow && nowDec >= DAY_START && nowDec <= DAY_END && (
+              <div className="pointer-events-none absolute z-10 flex items-center"
+                style={{ top: (nowDec - DAY_START) * ROW_H, left: nowColIdx >= 0 ? `${(nowColIdx / columns.length) * 100}%` : 0, width: nowColIdx >= 0 ? `${100 / columns.length}%` : "100%" }}>
+                <span className="-ml-1 h-2.5 w-2.5 shrink-0 rounded-full bg-rose-500" />
+                <div className="h-0.5 flex-1 bg-rose-500" />
               </div>
             )}
           </div>
@@ -682,8 +755,9 @@ function TimeGrid({
 /* ============================ MONTH ============================ */
 
 function MonthGrid({
-  cursor, appts, procColorOf, onOpenDay, onOpenAppt,
+  cursor, appts, procColorOf, onOpenDay, onOpenAppt, openOf,
 }: {
+  openOf?: (date: string) => [number, number][] | null;
   cursor: Date;
   appts: Appt[];
   procColorOf: ColorOf;
@@ -696,28 +770,36 @@ function MonthGrid({
   const todayI = iso(new Date());
 
   return (
-    <div className="p-4">
-      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border bg-slate-200">
+    <div className="p-2 sm:p-4">
+      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-[var(--shell-line,#e2e5ea)] bg-[var(--shell-line,#e2e5ea)]">
         {WEEKDAYS.map((w) => (
-          <div key={w} className="bg-slate-50 py-2 text-center text-xs font-semibold text-slate-500">{w}</div>
+          <div key={w} className="bg-white py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-slate-400">{w}</div>
         ))}
         {days.map((d) => {
           const di = iso(d);
           const dayAppts = appts.filter((a) => a.date === di).sort((a, b) => a.start - b.start);
           const inMonth = d.getMonth() === cursor.getMonth();
+          const open = openOf?.(di);
+          const closed = open !== null && open !== undefined && open.length === 0;
           return (
-            <div key={di} className={cn("min-h-[104px] bg-white p-1.5", !inMonth && "bg-slate-50/60")}>
+            <div key={di} className={cn("min-h-[64px] bg-white p-1 sm:min-h-[104px] sm:p-1.5", !inMonth && "opacity-50")} style={closed ? HATCH : undefined}>
               <button onClick={() => onOpenDay(d)} className={cn("mb-1 flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium", di === todayI ? "bg-emerald-500 text-white" : inMonth ? "text-slate-600 hover:bg-slate-100" : "text-slate-300")}>
                 {d.getDate()}
               </button>
               <div className="flex flex-col gap-0.5">
+                {/* celular: só bolinhas; computador: horário e procedimento */}
+                {dayAppts.length > 0 && (
+                  <button onClick={() => onOpenDay(d)} className="flex flex-wrap gap-0.5 px-0.5 sm:hidden" aria-label={`${dayAppts.length} agendamentos`}>
+                    {dayAppts.slice(0, 6).map((a) => <span key={a.id} className="h-1.5 w-1.5 rounded-full" style={{ background: procColorOf(a.procedure) }} />)}
+                  </button>
+                )}
                 {dayAppts.slice(0, 3).map((a) => (
-                  <button key={a.id} onClick={() => onOpenAppt(a.id)} className="flex items-center gap-1 truncate rounded px-1 py-0.5 text-left text-[10px]" style={{ background: `${procColorOf(a.procedure)}18` }}>
+                  <button key={a.id} onClick={() => onOpenAppt(a.id)} className="hidden items-center gap-1 truncate rounded px-1 py-0.5 text-left text-[10px] sm:flex" style={{ background: `${procColorOf(a.procedure)}18` }}>
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: procColorOf(a.procedure) }} />
                     <span className="truncate text-slate-600">{fmtHour(a.start)} {a.procedure}</span>
                   </button>
                 ))}
-                {dayAppts.length > 3 && <span className="px-1 text-[10px] text-slate-400">+{dayAppts.length - 3} mais</span>}
+                {dayAppts.length > 3 && <span className="hidden px-1 text-[10px] text-slate-400 sm:inline">+{dayAppts.length - 3} mais</span>}
               </div>
             </div>
           );
