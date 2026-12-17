@@ -75,7 +75,7 @@ export function demoPortalData(token: string, role: StaffRole, days: number): Po
   const secretary = role === "secretary";
   const docs = secretary ? demoDoctors : demoDoctors.slice(0, 1);
   const me: StaffPublic = { name: secretary ? "Fernanda" : docs[0].name, role, orgName: "Clínica Demo", orgLogo: null, professionalName: secretary ? null : docs[0].name };
-  const schedule: ScheduleData = { available: false, docs, procs: demoProcedures, patients: demoPatients, appts: seedAppointments().filter((a) => docs.some((d) => d.id === a.doctorId)), leads: [] };
+  const schedule: ScheduleData = { available: false, docs, procs: demoProcedures, patients: demoPatients, appts: seedAppointments().filter((a) => docs.some((d) => d.id === a.doctorId)), leads: [], blocks: [], blocksAvailable: false };
   const ago = (h: number) => new Date(Date.now() - h * 3600000).toISOString();
   const leads: PortalLead[] = secretary ? [
     { id: "l1", name: "Juliana Prado", phone: "5561900000001", procedure: "Harmonização facial", score: 87, status: "new", whatsapp: true, createdAt: ago(0.3), flowName: "Avaliação facial", source: "instagram" },

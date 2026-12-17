@@ -79,7 +79,21 @@ export async function loadBusy(ctx: BookingContext, from: string, to: string): P
     .lt("starts_at", new Date(`${addDays(to, 1)}T03:00:00Z`).toISOString())
     .gt("ends_at", new Date(`${from}T03:00:00Z`).toISOString())
     .limit(2000);
-  return (data ?? []).map((a) => ({ professional_id: a.professional_id as string, start: new Date(a.starts_at as string), end: new Date(a.ends_at as string) }));
+  const busy = (data ?? []).map((a) => ({ professional_id: a.professional_id as string, start: new Date(a.starts_at as string), end: new Date(a.ends_at as string) }));
+  // Bloqueios de horário (0029): do profissional ou da clínica toda. Sem a 0029, nada muda.
+  const { data: blocks } = await ctx.db
+    .from("schedule_blocks")
+    .select("professional_id, starts_at, ends_at")
+    .eq("organization_id", ctx.orgId)
+    .eq("kind", "block")
+    .lt("starts_at", new Date(`${addDays(to, 1)}T03:00:00Z`).toISOString())
+    .gt("ends_at", new Date(`${from}T03:00:00Z`).toISOString())
+    .limit(1000);
+  for (const b of blocks ?? []) {
+    const ids = b.professional_id ? [b.professional_id as string] : ctx.professionals.map((p) => p.id);
+    for (const id of ids) busy.push({ professional_id: id, start: new Date(b.starts_at as string), end: new Date(b.ends_at as string) });
+  }
+  return busy;
 }
 
 export function clampRange(from: string, days: number, settings: BookingSettings, now: Date): { from: string; to: string } {

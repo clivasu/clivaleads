@@ -4,10 +4,11 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle, ArrowLeft, CalendarCheck2, CalendarClock, ClipboardList, Filter, Loader2, MessageCircle, Repeat2,
+  AlertTriangle, ArrowLeft, CalendarCheck2, ChevronDown, CalendarClock, ClipboardList, Filter, Loader2, MessageCircle, Repeat2,
   Save, ShieldCheck, Stethoscope, Wallet,
 } from "lucide-react";
-import { ANAMNESIS, ageFrom, formatCpf, formatPhone, healthAlerts, onlyDigits, type Anamnesis } from "@/lib/patients";
+import { ANAMNESIS, ageFrom, baumannOf, bmiOf, formatCpf, formatPhone, healthAlerts, onlyDigits, waistHipOf, type AnamField, type AnamSection, type Anamnesis } from "@/lib/patients";
+import { FichaArt } from "@/components/patients/ficha-art";
 import { answerTitle } from "@/lib/personalize";
 import { savePatient } from "@/lib/actions/patients";
 import type { PatientChartData, PatientRecord } from "@/lib/data/patients";
@@ -36,6 +37,105 @@ function Field({ label, children, className }: { label: string; children: React.
     </label>
   );
 }
+// Campos de uma seção da ficha: texto, lista, número, escala com desenho e marcações.
+function SectionFields({ sec, a, setA }: { sec: AnamSection; a: Anamnesis; setA: (k: string, v: string | boolean) => void }) {
+  const plain = sec.fields.filter((x) => x.kind === "text" || x.kind === "select" || x.kind === "number");
+  const scales = sec.fields.filter((x): x is Extract<AnamField, { kind: "scale" }> => x.kind === "scale");
+  const flags = sec.fields.filter((x) => x.kind === "flag");
+  return (
+    <>
+      {scales.length > 0 && (
+        <div className="space-y-5">
+          {scales.map((x) => <ScaleField key={x.key} field={x} value={String(a[x.key] ?? "")} onChange={(v) => setA(x.key, v)} />)}
+        </div>
+      )}
+      {plain.length > 0 && (
+        <div className={cn("grid gap-3 sm:grid-cols-2", scales.length > 0 && "mt-5 border-t pt-5")}>
+          {plain.map((x) => (
+            <Field key={x.key} label={x.label} className={x.kind === "text" && x.long ? "sm:col-span-2" : ""}>
+              {x.kind === "select" ? (
+                <select className={input} value={String(a[x.key] ?? "")} onChange={(e) => setA(x.key, e.target.value)}>
+                  {x.options.map((o) => <option key={o} value={o}>{o || "—"}</option>)}
+                </select>
+              ) : x.kind === "number" ? (
+                <div className="relative">
+                  <input className={cn(input, "pr-10")} inputMode="decimal" value={String(a[x.key] ?? "")} onChange={(e) => setA(x.key, e.target.value.replace(/[^\d.,]/g, ""))} />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">{x.unit}</span>
+                </div>
+              ) : x.kind === "text" && x.long ? (
+                <textarea rows={2} className={area} value={String(a[x.key] ?? "")} placeholder={x.placeholder} onChange={(e) => setA(x.key, e.target.value)} />
+              ) : (
+                <input className={input} value={String(a[x.key] ?? "")} placeholder={x.kind === "text" ? x.placeholder : undefined} onChange={(e) => setA(x.key, e.target.value)} />
+              )}
+            </Field>
+          ))}
+        </div>
+      )}
+      {flags.length > 0 && (
+        <div className={cn("grid gap-2 sm:grid-cols-2", (plain.length > 0 || scales.length > 0) && "mt-4 border-t pt-4")}>
+          {flags.map((x) => (
+            <label key={x.key} className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm", a[x.key] === true && x.kind === "flag" && x.alert ? "bg-rose-50 text-rose-700" : "text-slate-700")}>
+              <input type="checkbox" className="h-4 w-4 accent-emerald-500" checked={a[x.key] === true} onChange={(e) => setA(x.key, e.target.checked)} />
+              {x.label}
+            </label>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Escala clínica em cartões: desenho, amostra de cor ou só texto.
+function ScaleField({ field, value, onChange }: { field: Extract<AnamField, { kind: "scale" }>; value: string; onChange: (v: string) => void }) {
+  const picked = new Set(value ? value.split("|") : []);
+  const visual = field.options.some((o) => o.art || o.swatch);
+  const toggle = (v: string) => {
+    if (field.multi) { const n = new Set(picked); if (n.has(v)) n.delete(v); else n.add(v); onChange([...n].join("|")); }
+    else onChange(picked.has(v) ? "" : v);
+  };
+  return (
+    <div role="group" aria-label={field.label}>
+      <p className="mb-2 text-xs font-medium text-slate-500">{field.label}{field.multi && <span className="font-normal text-slate-400"> · pode marcar mais de um</span>}</p>
+      <div className={cn("grid gap-2", visual ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6")}>
+        {field.options.map((o) => {
+          const on = picked.has(o.v);
+          return (
+            <button key={o.v} type="button" aria-pressed={on} onClick={() => toggle(o.v)}
+              className={cn("flex flex-col overflow-hidden rounded-xl border-2 text-left transition-colors",
+                on ? "border-emerald-600 bg-emerald-50/60" : "border-slate-200 bg-white hover:border-slate-300")}>
+              {o.art && <span className="block aspect-[3/2] w-full border-b border-slate-100 bg-white p-1"><FichaArt art={o.art} /></span>}
+              {o.swatch && !o.art && <span className="block h-9 w-full border-b border-slate-100" style={{ background: o.swatch }} />}
+              <span className="px-2.5 py-2">
+                <span lang="pt-BR" className={cn("block hyphens-auto text-sm font-semibold [overflow-wrap:anywhere]", on ? "text-emerald-800" : "text-slate-800")}>{o.label}</span>
+                {o.hint && <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">{o.hint}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// IMC e relação cintura-quadril calculados na hora (não são guardados).
+function BodyMath({ a, gender }: { a: Anamnesis; gender?: string | null }) {
+  const bmi = bmiOf(a), whr = waistHipOf(a, gender);
+  return (
+    <div className="mb-5 grid gap-2 sm:grid-cols-2">
+      <div className="rounded-xl bg-slate-50 px-4 py-3">
+        <p className="text-xs font-medium text-slate-500">IMC</p>
+        <p className="text-lg font-bold text-slate-800">{bmi ? bmi.value.toLocaleString("pt-BR") : "—"}</p>
+        <p className="text-xs text-slate-500">{bmi ? bmi.label : "Preencha peso e altura"}</p>
+      </div>
+      <div className="rounded-xl bg-slate-50 px-4 py-3">
+        <p className="text-xs font-medium text-slate-500">Relação cintura-quadril</p>
+        <p className="text-lg font-bold text-slate-800">{whr ? whr.value.toLocaleString("pt-BR") : "—"}</p>
+        <p className={cn("text-xs", whr?.risk === "Risco aumentado" ? "text-rose-600" : "text-slate-500")}>{whr ? whr.risk : "Preencha cintura e quadril"}</p>
+      </div>
+    </div>
+  );
+}
+
 function Card({ title, icon: Icon, children, action }: { title: string; icon: typeof ClipboardList; children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -208,35 +308,43 @@ export function PatientChart({ data, isNew = false }: { data: PatientChartData; 
             </div>
           </Card>
 
-          {ANAMNESIS.map((sec) => (
+          {ANAMNESIS.filter((sec) => !sec.extra).map((sec) => (
             <Card key={sec.title} title={`Anamnese: ${sec.title.toLowerCase()}`} icon={Stethoscope}>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {sec.fields.filter((x) => x.kind !== "flag").map((x) => (
-                  <Field key={x.key} label={x.label} className={x.kind === "text" && x.long ? "sm:col-span-2" : ""}>
-                    {x.kind === "select" ? (
-                      <select className={input} value={String(f.anamnesis[x.key] ?? "")} onChange={(e) => setA(x.key, e.target.value)}>
-                        {x.options.map((o) => <option key={o} value={o}>{o || "—"}</option>)}
-                      </select>
-                    ) : x.kind === "text" && x.long ? (
-                      <textarea rows={2} className={area} value={String(f.anamnesis[x.key] ?? "")} placeholder={x.placeholder} onChange={(e) => setA(x.key, e.target.value)} />
-                    ) : (
-                      <input className={input} value={String(f.anamnesis[x.key] ?? "")} placeholder={x.kind === "text" ? x.placeholder : undefined} onChange={(e) => setA(x.key, e.target.value)} />
-                    )}
-                  </Field>
-                ))}
-              </div>
-              {sec.fields.some((x) => x.kind === "flag") && (
-                <div className="mt-4 grid gap-2 border-t pt-4 sm:grid-cols-2">
-                  {sec.fields.filter((x) => x.kind === "flag").map((x) => (
-                    <label key={x.key} className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm", f.anamnesis[x.key] === true && x.kind === "flag" && x.alert ? "bg-rose-50 text-rose-700" : "text-slate-700")}>
-                      <input type="checkbox" className="h-4 w-4 accent-emerald-500" checked={f.anamnesis[x.key] === true} onChange={(e) => setA(x.key, e.target.checked)} />
-                      {x.label}
-                    </label>
-                  ))}
-                </div>
-              )}
+              <SectionFields sec={sec} a={f.anamnesis} setA={setA} />
             </Card>
           ))}
+
+          {/* Fichas de avaliação: fechadas até a profissional abrir; só texto e escolhas, sem fotos */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50"><ClipboardList className="h-4 w-4 text-emerald-600" /></span>
+              <div>
+                <h2 className="font-semibold text-slate-800">Fichas de avaliação</h2>
+                <p className="text-xs text-slate-500">Abra só as que fazem sentido para este atendimento.</p>
+              </div>
+            </div>
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {ANAMNESIS.filter((sec) => sec.extra).map((sec) => {
+                const filled = sec.fields.filter((x) => f.anamnesis[x.key] !== undefined).length;
+                const summary = sec.title === "Ficha facial" ? baumannOf(f.anamnesis) && `Baumann ${baumannOf(f.anamnesis)}`
+                  : sec.title === "Ficha corporal" ? bmiOf(f.anamnesis) && `IMC ${bmiOf(f.anamnesis)!.value.toLocaleString("pt-BR")}` : null;
+                return (
+                  <details key={sec.title} className="group" open={filled > 0 || undefined}>
+                    <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                      {sec.title}
+                      {filled > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">{filled} preenchido{filled > 1 ? "s" : ""}</span>}
+                      {summary && <span className="text-xs font-medium text-slate-500">· {summary}</span>}
+                      <ChevronDown className="ml-auto h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
+                    </summary>
+                    <div className="px-4 pb-5 pt-1">
+                      {sec.title === "Ficha corporal" && <BodyMath a={f.anamnesis} gender={f.gender} />}
+                      <SectionFields sec={sec} a={f.anamnesis} setA={setA} />
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          </section>
 
           <Card title="Observações e consentimento" icon={ShieldCheck}>
             <Field label="Observações gerais"><textarea rows={3} className={area} value={f.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} /></Field>

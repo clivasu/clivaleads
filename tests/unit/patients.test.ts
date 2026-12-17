@@ -31,3 +31,34 @@ describe("ficha do paciente", () => {
     expect(ok).toMatchObject({ name: "Ana Souza", phone: "61987298666", cpf: "52998224725", email: null, birth_date: null });
   });
 });
+
+describe("fichas de avaliação (escalas e medidas)", () => {
+  it("guarda só opções válidas das escalas", async () => {
+    const { cleanAnamnesis } = await import("@/lib/patients");
+    const a = cleanAnamnesis({ fototipo: "III", acne_grau: "X", acne_cicatrizes: "icepick|nada|boxcar|icepick", glogau: "II" });
+    expect(a.fototipo).toBe("III");
+    expect(a.acne_grau).toBeUndefined();
+    expect(a.acne_cicatrizes).toBe("icepick|boxcar");
+    expect(a.glogau).toBe("II");
+  });
+  it("escala de uma escolha fica com a primeira opção", async () => {
+    const { cleanAnamnesis } = await import("@/lib/patients");
+    expect(cleanAnamnesis({ glogau: "II|III" }).glogau).toBe("II");
+  });
+  it("números aceitam vírgula e respeitam os limites", async () => {
+    const { cleanAnamnesis } = await import("@/lib/patients");
+    const a = cleanAnamnesis({ peso: "72,55", altura: "999", cintura: "abc" });
+    expect(a.peso).toBe("72.6");
+    expect(a.altura).toBeUndefined();
+    expect(a.cintura).toBeUndefined();
+  });
+  it("calcula IMC, relação cintura-quadril e código de Baumann", async () => {
+    const { bmiOf, waistHipOf, baumannOf } = await import("@/lib/patients");
+    expect(bmiOf({ peso: "72.5", altura: "165" })).toEqual({ value: 26.6, label: "Sobrepeso" });
+    expect(bmiOf({ peso: "70" })).toBeNull();
+    expect(waistHipOf({ cintura: "84", quadril: "98" }, "F")?.risk).toBe("Risco aumentado");
+    expect(waistHipOf({ cintura: "84", quadril: "98" }, "M")?.risk).toBe("Dentro do esperado");
+    expect(baumannOf({ baumann_o: "O", baumann_s: "S", baumann_p: "P", baumann_w: "W" })).toBe("OSPW");
+    expect(baumannOf({ baumann_o: "O" })).toBeNull();
+  });
+});

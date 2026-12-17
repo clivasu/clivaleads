@@ -52,6 +52,31 @@ export interface Appt {
   isReturn: boolean;
 }
 
+// Bloqueio de horário (reunião, folga) ou lembrete interno. doctorId vazio =
+// clínica toda. Mesmo formato de dia + hora decimal dos agendamentos.
+export interface Block {
+  id: string;
+  kind: "block" | "reminder";
+  title: string;
+  doctorId: string | null;
+  date: string;
+  start: number;
+  end: number;
+  allDay: boolean;
+  notes: string;
+}
+
+export function seedBlocks(): Block[] {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const T = (n: number) => iso(addDays(today, n));
+  return [
+    { id: "bk1", kind: "block", title: "Reunião de equipe", doctorId: null, date: T(1), start: 8, end: 9, allDay: false, notes: "" },
+    { id: "bk2", kind: "block", title: "Curso de atualização", doctorId: "d2", date: T(2), start: 14, end: 18, allDay: false, notes: "" },
+    { id: "bk3", kind: "reminder", title: "Ligar para o fornecedor de toxina", doctorId: null, date: T(0), start: 16, end: 16.25, allDay: false, notes: "" },
+  ];
+}
+
 export const doctors: Doctor[] = [
   { id: "d1", name: "Dra. Sofia Martins", initials: "SM", avatarColor: "bg-emerald-100 text-emerald-700" },
   { id: "d2", name: "Dr. Jerald O'Hara", initials: "JO", avatarColor: "bg-sky-100 text-sky-700" },

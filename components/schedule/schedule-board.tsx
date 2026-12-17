@@ -4,12 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft2, ArrowRight2, Filter, ArrowDown2, Add,
 } from "iconsax-reactjs";
-import { Bell, X, Repeat, MoreVertical, Pencil, Trash2, CalendarClock, Plus, UserPlus, Stethoscope, CircleHelp, Users } from "lucide-react";
+import { Bell, X, Repeat, MoreVertical, Pencil, Trash2, CalendarClock, Plus, UserPlus, Stethoscope, CircleHelp, Users, Lock } from "lucide-react";
+import { BlockModal, type BlockDraft } from "@/components/schedule/block-modal";
 import { holidayName } from "@/lib/booking/holidays";
 import type { BookingSettings } from "@/lib/booking/slots";
 import { type LeadPick,
   doctors as seedDoctors, patients as seedPatients, PROCEDURES as seedProcedures,
-  STATUS_META, DAY_START, DAY_END, fmtHour, iso, addDays, seedAppointments,
+  STATUS_META, DAY_START, DAY_END, fmtHour, iso, addDays, seedAppointments, seedBlocks, type Block,
   patientById as findSeedPatient, AVATAR_COLORS, PROC_COLORS, initialsFrom,
   type Appt, type Patient, type Status, type Doctor, type Procedure,
 } from "@/lib/demo-schedule";
@@ -21,7 +22,7 @@ import { useRouter } from "next/navigation";
 import type { ScheduleData } from "@/lib/data/schedule";
 import {
   addProcedure as addProcedureAction, addProfessional, deleteAppointment, importLocalSchedule,
-  removeProcedure, removeProfessional, renameProfessional, saveAppointment, type ImportSummary, type ScheduleResult,
+  removeProcedure, removeProfessional, renameProfessional, saveAppointment, saveBlock, deleteBlock, type ImportSummary, type ScheduleResult,
 } from "@/lib/actions/schedule";
 import { ProfessionalUpgradeCard } from "@/components/billing/upgrade-card";
 import type { PlanKey } from "@/lib/plans";
@@ -107,6 +108,11 @@ export function ScheduleBoard({
   const [extraPatients, setExtraPatients] = useState<Patient[]>(dbMode ? initial!.patients : []);
   const [leads, setLeads] = useState<LeadPick[]>(dbMode ? initial!.leads ?? [] : []);
   const [syncError, setSyncError] = useState<string | null>(null);
+  // Bloqueios e lembretes (0029). Na área da equipe (api) ficam só para leitura.
+  const [blocks, setBlocks] = useState<Block[]>(() => (demo ? seedBlocks() : dbMode ? initial!.blocks ?? [] : []));
+  const blocksOn = !api && canManage && (demo || (dbMode && Boolean(initial?.blocksAvailable)));
+  const [blockModal, setBlockModal] = useState<BlockDraft | null>(null);
+  const [fabOpen, setFabOpen] = useState(false);
 
   // Banco: a cada atualização vinda do servidor, a tela passa a refletir o banco.
   useEffect(() => {
@@ -116,6 +122,7 @@ export function ScheduleBoard({
     setProcs(initial.procs);
     setExtraPatients(initial.patients);
     setLeads(initial.leads ?? []);
+    setBlocks(initial.blocks ?? []);
   }, [dbMode, initial, onlyDoctorId]);
   // Outros dispositivos/usuários: atualiza ao voltar para a aba e a cada minuto.
   useEffect(() => {
@@ -290,6 +297,35 @@ export function ScheduleBoard({
     persist(() => removeAppt(id), () => setAppts(before));
   };
 
+  // ------- bloqueios e lembretes -------
+  const newBlock = (kind: Block["kind"]) => {
+    const h = view !== "month" && iso(cursor) === iso(now) ? clamp(Math.ceil(now.getHours() + now.getMinutes() / 60), DAY_START, DAY_END - 1) : 12;
+    setBlockModal({ kind, title: "", doctorId: docFilter === "all" ? null : docFilter, date: iso(cursor), start: h, end: h + 1, allDay: false, notes: "" });
+    setFabOpen(false);
+  };
+  const openBlock = (id: string) => {
+    const parts = blocks.filter((b) => b.id === id).sort((a, b) => (a.date < b.date ? -1 : 1));
+    if (!parts.length || !blocksOn) return;
+    const first = parts[0], last = parts[parts.length - 1];
+    setBlockModal({ ...first, end: last.end, endDate: last.date !== first.date ? last.date : undefined });
+  };
+  const saveBlockDraft = (d: BlockDraft) => {
+    const id = d.id ?? newId();
+    const days: string[] = [];
+    for (let x = d.date, i = 0; x <= (d.endDate ?? d.date) && i < 32; x = iso(addDays(new Date(`${x}T12:00:00`), 1)), i++) days.push(x);
+    const parts: Block[] = days.map((day) => ({ id, kind: d.kind, title: d.title, doctorId: d.doctorId, date: day, start: d.allDay ? 0 : d.start, end: d.allDay ? 24 : d.end, allDay: d.allDay, notes: d.notes }));
+    const before = blocks;
+    setBlocks((prev) => [...prev.filter((b) => b.id !== id), ...parts]);
+    setBlockModal(null);
+    persist(() => saveBlock({ id, kind: d.kind, title: d.title, doctorId: d.doctorId, date: d.date, endDate: d.endDate, start: d.start, end: d.end, allDay: d.allDay, notes: d.notes }), () => setBlocks(before));
+  };
+  const removeBlock = (id: string) => {
+    const before = blocks;
+    setBlocks((prev) => prev.filter((b) => b.id !== id));
+    setBlockModal(null);
+    persist(() => deleteBlock(id), () => setBlocks(before));
+  };
+
   const openApptEdit = (a: Appt) => {
     const p = patientOf(a.patientId);
     const dur = Math.round((a.end - a.start) * 60);
@@ -404,12 +440,30 @@ export function ScheduleBoard({
           </button>
         </div>
       </div>
-      {/* celular: botão redondo de novo agendamento, acima da barra de baixo */}
-      {tab === "cal" && (
-        <button onClick={() => openNew({ date: iso(cursor) })} aria-label="Novo agendamento"
-          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-[0_10px_24px_-8px_rgba(5,150,105,0.7)] active:scale-95 sm:hidden">
-          <Plus className="h-6 w-6" />
-        </button>
+      {/* Botão "+" no canto: no celular fica acima da barra de baixo. Com
+          bloqueios ligados, abre o menu (agendamento, bloqueio, lembrete). */}
+      {tab === "cal" && docs.length > 0 && (
+        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 flex flex-col items-end gap-2 md:bottom-6 md:right-6">
+          {fabOpen && (
+            <>
+              <button aria-hidden tabIndex={-1} className="fixed inset-0 -z-10 cursor-default bg-slate-900/10" onClick={() => setFabOpen(false)} />
+              {([
+                { k: "reminder", label: "Novo lembrete", icon: Bell, run: () => newBlock("reminder") },
+                { k: "block", label: "Bloqueio de horário", icon: Lock, run: () => newBlock("block") },
+                { k: "appt", label: "Novo agendamento", icon: CalendarClock, run: () => { setFabOpen(false); openNew({ date: iso(cursor) }); } },
+              ] as const).map((it) => (
+                <button key={it.k} onClick={it.run} className="flex items-center gap-2.5">
+                  <span className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm">{it.label}</span>
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-600 text-white shadow-[0_6px_16px_-6px_rgba(5,150,105,0.7)]"><it.icon className="h-5 w-5" /></span>
+                </button>
+              ))}
+            </>
+          )}
+          <button onClick={() => (blocksOn ? setFabOpen((o) => !o) : openNew({ date: iso(cursor) }))} aria-label={fabOpen ? "Fechar menu" : "Adicionar"} aria-expanded={blocksOn ? fabOpen : undefined}
+            className={cn("flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-[0_10px_24px_-8px_rgba(5,150,105,0.7)] transition-transform active:scale-95", !blocksOn && "md:hidden")}>
+            <Plus className={cn("h-6 w-6 transition-transform", fabOpen && "rotate-45")} />
+          </button>
+        </div>
       )}
 
       {tab === "hist" ? (
@@ -499,6 +553,8 @@ export function ScheduleBoard({
               tourSlot={tourSlot}
               onSkipTour={skipTour}
               openOf={(d) => openWindows(openRule, d)}
+              blocks={blocks.filter((b) => docFilter === "all" || !b.doctorId || b.doctorId === docFilter)}
+              onOpenBlock={openBlock}
               onCreate={(colKey, time) => openNew(view === "day"
                 ? { doctorId: colKey, date: iso(cursor), start: time }
                 : { doctorId: docFilter === "all" ? docs[0]?.id : docFilter, date: colKey, start: time })}
@@ -540,6 +596,10 @@ export function ScheduleBoard({
           onDeleteProcedure={canManage ? deleteProcedure : undefined}
         />
       )}
+      {blockModal && (
+        <BlockModal draft={blockModal} doctors={docs} onClose={() => setBlockModal(null)} onSave={saveBlockDraft}
+          onDelete={blockModal.id ? () => removeBlock(blockModal.id!) : undefined} />
+      )}
       {tourFinished && <TourDone onClose={() => setTourFinished(false)} />}
     </div>
   );
@@ -548,8 +608,10 @@ export function ScheduleBoard({
 /* ============================ TIME GRID (Dia / Semana) ============================ */
 
 function TimeGrid({
-  view, cursor, doctors: docs, appts, patientOf, procColorOf, now, onOpen, onMove, onCreate, tourSlot, onSkipTour, openOf,
+  view, cursor, doctors: docs, appts, patientOf, procColorOf, now, onOpen, onMove, onCreate, tourSlot, onSkipTour, openOf, blocks = [], onOpenBlock,
 }: {
+  blocks?: Block[];
+  onOpenBlock?: (id: string) => void;
   openOf?: (date: string) => [number, number][] | null;
   tourSlot?: { colKey: string; hour: number } | null;
   onSkipTour?: () => void;
@@ -657,6 +719,33 @@ function TimeGrid({
                 {closedOf(c.key).map(([a, b]) => (
                   <div key={a} aria-hidden className="pointer-events-none absolute inset-x-0" style={{ top: (a - DAY_START) * ROW_H, height: (b - a) * ROW_H, ...HATCH }} />
                 ))}
+                {blocks.filter((b) => (view === "day"
+                  // lembrete da clínica toda aparece uma vez só (na primeira coluna)
+                  ? b.date === iso(cursor) && (b.doctorId ? b.doctorId === c.key : b.kind === "block" || ci === 0)
+                  : b.date === c.key)).map((b) => {
+                  const s0 = Math.max(b.start, DAY_START), e0 = Math.min(b.end, DAY_END);
+                  if (b.kind === "reminder") {
+                    if (b.start < DAY_START || b.start >= DAY_END) return null;
+                    return (
+                      <button key={`${b.id}-${b.date}`} type="button" onClick={() => onOpenBlock?.(b.id)} title={b.title}
+                        className="absolute left-1 right-1 z-[6] flex h-6 items-center gap-1 overflow-hidden rounded-md border border-amber-200 bg-amber-50 px-1.5 text-left text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                        style={{ top: (b.start - DAY_START) * ROW_H + 2 }}>
+                        <Bell className="h-3 w-3 shrink-0" /><span className="truncate">{b.title}</span>
+                      </button>
+                    );
+                  }
+                  if (e0 <= s0) return null;
+                  return (
+                    <button key={`${b.id}-${b.date}`} type="button" onClick={() => onOpenBlock?.(b.id)} title={b.title}
+                      className="absolute inset-x-0 z-[4] flex flex-col items-start overflow-hidden border-l-[3px] border-slate-400 px-2 py-1 text-left hover:brightness-[0.98]"
+                      style={{ top: (s0 - DAY_START) * ROW_H, height: (e0 - s0) * ROW_H, backgroundColor: "#eef0f3", backgroundImage: "repeating-linear-gradient(-45deg, #d5d9e0 0 1px, transparent 1px 7px)" }}>
+                      <span className="flex max-w-full items-center gap-1 rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                        <Lock className="h-3 w-3 shrink-0" /><span className="truncate">{b.title}</span>
+                      </span>
+                      {view === "week" && <span className="mt-0.5 max-w-full truncate rounded bg-white/80 px-1 text-[10px] text-slate-500">{b.doctorId ? docs.find((x) => x.id === b.doctorId)?.name ?? "" : "Clínica toda"}</span>}
+                    </button>
+                  );
+                })}
                 {HOURS.map((h, i) => (
                   <div
                     key={h}

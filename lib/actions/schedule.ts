@@ -195,6 +195,52 @@ export async function deleteAppointment(id: string): Promise<ScheduleResult> {
   return data?.length ? done() : { ok: false, error: "Agendamento não encontrado." };
 }
 
+/* ------------------------ bloqueios e lembretes (0029) --------------------- */
+const blockSchema = z.object({
+  id: uuid,
+  kind: z.enum(["block", "reminder"]),
+  title: z.string().trim().min(1).max(120),
+  doctorId: uuid.nullable(),
+  date,
+  endDate: date.optional(),
+  start: hour,
+  end: hour,
+  allDay: z.boolean(),
+  notes: z.string().trim().max(1000).optional(),
+});
+export type BlockInput = z.infer<typeof blockSchema>;
+
+export async function saveBlock(input: BlockInput): Promise<ScheduleResult> {
+  const v = blockSchema.safeParse(input);
+  if (!v.success) return { ok: false, error: "Confira o título e o horário." };
+  const b = v.data;
+  const endDate = b.endDate && b.endDate >= b.date ? b.endDate : b.date;
+  const starts_at = toTimestamp(b.date, b.allDay ? 0 : b.start);
+  const ends_at = b.kind === "reminder" ? toTimestamp(b.date, Math.min(24, b.start + 0.25))
+    : toTimestamp(endDate, b.allDay ? 24 : b.end);
+  if (ends_at <= starts_at) return { ok: false, error: "O fim precisa ser depois do início." };
+  const c = await ctx();
+  if (!c) return { ok: false, error: "Faça login." };
+  const { error } = await c.supabase.from("schedule_blocks").upsert({
+    id: b.id, organization_id: c.org.id, kind: b.kind, title: b.title, professional_id: b.doctorId,
+    starts_at, ends_at, all_day: b.allDay, notes: b.notes || null,
+  }, { onConflict: "id" });
+  if (error) {
+    if (error.code === "42P01" || error.code === "PGRST205") return { ok: false, error: "Falta publicar a atualização do banco (0029) para salvar bloqueios." };
+    return { ok: false, error: friendly(error) };
+  }
+  return done(b.id);
+}
+
+export async function deleteBlock(id: string): Promise<ScheduleResult> {
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Bloqueio inválido." };
+  const c = await ctx();
+  if (!c) return { ok: false, error: "Faça login." };
+  const { error } = await c.supabase.from("schedule_blocks").delete().eq("id", id).eq("organization_id", c.org.id);
+  if (error) return { ok: false, error: friendly(error) };
+  return done();
+}
+
 /* ------------------------ importação do navegador ------------------------- */
 // Dados que a agenda antiga guardava no localStorage. Importação manual, com
 // confirmação na tela; nada é apagado do navegador automaticamente.

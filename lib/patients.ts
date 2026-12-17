@@ -38,12 +38,22 @@ export function ageFrom(birth: string | null | undefined, now = new Date()): num
 }
 
 // ── Anamnese ─────────────────────────────────────────────────────────
+// Opção de escala clínica: desenho (art, feito em SVG no código, sem arquivo
+// guardado) ou amostra de cor (swatch).
+export interface ScaleOpt { v: string; label: string; hint?: string; art?: string; swatch?: string }
 export type AnamField =
   | { key: string; label: string; kind: "text"; placeholder?: string; long?: boolean; alertIfFilled?: boolean }
   | { key: string; label: string; kind: "flag"; alert?: boolean; hint?: string }
-  | { key: string; label: string; kind: "select"; options: string[] };
+  | { key: string; label: string; kind: "select"; options: string[] }
+  | { key: string; label: string; kind: "scale"; options: ScaleOpt[]; multi?: boolean; help?: string }
+  | { key: string; label: string; kind: "number"; unit: string; min: number; max: number };
 
-export const ANAMNESIS: { title: string; fields: AnamField[] }[] = [
+// Seções da ficha. As fichas extras (facial, corporal, capilar, laser) ficam
+// fechadas até a profissional abrir; tudo vai no mesmo campo de anamnese
+// (texto e escolhas, sem fotos), então não pesa no armazenamento.
+export interface AnamSection { title: string; extra?: boolean; fields: AnamField[] }
+const SCALE_PICK = "Toque para marcar; toque de novo para desmarcar.";
+export const ANAMNESIS: AnamSection[] = [
   {
     title: "Saúde geral",
     fields: [
@@ -69,7 +79,14 @@ export const ANAMNESIS: { title: string; fields: AnamField[] }[] = [
     title: "Avaliação estética",
     fields: [
       { key: "tipo_pele", label: "Tipo de pele", kind: "select", options: ["", "Normal", "Seca", "Oleosa", "Mista", "Sensível", "Acneica"] },
-      { key: "fototipo", label: "Fototipo (Fitzpatrick)", kind: "select", options: ["", "I", "II", "III", "IV", "V", "VI"] },
+      { key: "fototipo", label: "Fototipo (Fitzpatrick)", kind: "scale", options: [
+        { v: "I", label: "I", hint: "Sempre queima, nunca bronzeia", swatch: "#f6e0cf" },
+        { v: "II", label: "II", hint: "Queima fácil, bronzeia pouco", swatch: "#ecc7a8" },
+        { v: "III", label: "III", hint: "Queima às vezes, bronzeia aos poucos", swatch: "#d6a57e" },
+        { v: "IV", label: "IV", hint: "Raramente queima, bronzeia fácil", swatch: "#b37c53" },
+        { v: "V", label: "V", hint: "Quase nunca queima", swatch: "#7f5237" },
+        { v: "VI", label: "VI", hint: "Nunca queima", swatch: "#4a2e20" },
+      ] },
       { key: "protetor", label: "Usa protetor solar diariamente", kind: "flag" },
       { key: "exposicao_solar", label: "Exposição ao sol", kind: "select", options: ["", "Baixa", "Moderada", "Alta"] },
       { key: "rotina", label: "Rotina de cuidados / produtos em uso", kind: "text", long: true },
@@ -77,7 +94,146 @@ export const ANAMNESIS: { title: string; fields: AnamField[] }[] = [
       { key: "observacoes_clinicas", label: "Observações clínicas da profissional", kind: "text", long: true },
     ],
   },
+  {
+    title: "Ficha facial",
+    extra: true,
+    fields: [
+      { key: "baumann_o", label: "Oleosidade (Baumann)", kind: "scale", options: [{ v: "O", label: "Oleosa" }, { v: "D", label: "Seca" }] },
+      { key: "baumann_s", label: "Sensibilidade (Baumann)", kind: "scale", options: [{ v: "S", label: "Sensível" }, { v: "R", label: "Resistente" }] },
+      { key: "baumann_p", label: "Pigmentação (Baumann)", kind: "scale", options: [{ v: "P", label: "Pigmentada" }, { v: "N", label: "Não pigmentada" }] },
+      { key: "baumann_w", label: "Rugas (Baumann)", kind: "scale", options: [{ v: "W", label: "Com rugas" }, { v: "T", label: "Firme" }] },
+      { key: "acne_grau", label: "Grau da acne", kind: "scale", options: [
+        { v: "0", label: "Sem acne" },
+        { v: "I", label: "Grau I", hint: "Cravos, sem inflamação" },
+        { v: "II", label: "Grau II", hint: "Pápulas e pústulas" },
+        { v: "III", label: "Grau III", hint: "Nódulos e cistos" },
+        { v: "IV", label: "Grau IV", hint: "Conglobata, lesões unidas" },
+        { v: "V", label: "Grau V", hint: "Fulminans, com febre e dor" },
+      ] },
+      { key: "acne_cicatrizes", label: "Cicatrizes de acne", kind: "scale", multi: true, help: SCALE_PICK, options: [
+        { v: "icepick", label: "Icepick", hint: "Furinho fundo e estreito", art: "scar-icepick" },
+        { v: "boxcar", label: "Boxcar", hint: "Depressão de borda reta", art: "scar-boxcar" },
+        { v: "rolling", label: "Rolling", hint: "Ondulada, borda suave", art: "scar-rolling" },
+        { v: "hipertrofica", label: "Hipertrófica", hint: "Elevada", art: "scar-hyper" },
+      ] },
+      { key: "rosacea_subtipo", label: "Rosácea: subtipo", kind: "scale", multi: true, options: [
+        { v: "eritemato", label: "Vascular", hint: "Eritemato-telangiectásica: vermelhidão e vasinhos" },
+        { v: "papulo", label: "Inflamatória", hint: "Pápulo-pustulosa: bolinhas inflamadas" },
+        { v: "fimatosa", label: "Fimatosa", hint: "Pele espessa, nariz" },
+        { v: "ocular", label: "Ocular", hint: "Olhos irritados" },
+      ] },
+      { key: "rosacea_grau", label: "Rosácea: intensidade", kind: "scale", options: [{ v: "leve", label: "Leve" }, { v: "moderada", label: "Moderada" }, { v: "grave", label: "Grave" }] },
+      { key: "mancha_tipo", label: "Tipo de mancha", kind: "select", options: ["", "Melasma", "Mancha pós-inflamatória (pós-acne)", "Mancha solar (lentigo)", "Sardas (efélides)", "Outra"] },
+      { key: "mancha_local", label: "Onde estão as manchas", kind: "scale", multi: true, options: [
+        { v: "centrofacial", label: "Centrofacial", hint: "Testa, nariz, buço e queixo", art: "face-centro" },
+        { v: "malar", label: "Malar", hint: "Maçãs do rosto", art: "face-malar" },
+        { v: "mandibular", label: "Mandibular", hint: "Linha da mandíbula", art: "face-mandib" },
+      ] },
+      { key: "olheira_tipo", label: "Tipo de olheira", kind: "scale", multi: true, options: [
+        { v: "pigmentada", label: "Pigmentada", hint: "Amarronzada", art: "eye-pigment" },
+        { v: "vascular", label: "Vascular", hint: "Arroxeada ou azulada", art: "eye-vascular" },
+        { v: "estrutural", label: "Estrutural", hint: "Sombra do sulco", art: "eye-structural" },
+        { v: "mista", label: "Mista", hint: "Mais de um tipo", art: "eye-mixed" },
+      ] },
+      { key: "glogau", label: "Envelhecimento (Glogau)", kind: "scale", options: [
+        { v: "I", label: "Tipo I", hint: "Sem rugas (20 a 30 anos)" },
+        { v: "II", label: "Tipo II", hint: "Rugas em movimento (30 a 40)" },
+        { v: "III", label: "Tipo III", hint: "Rugas em repouso (40 a 60)" },
+        { v: "IV", label: "Tipo IV", hint: "Rugas em toda a face (60+)" },
+      ] },
+      { key: "obs_facial", label: "Observações da avaliação facial", kind: "text", long: true },
+    ],
+  },
+  {
+    title: "Ficha corporal",
+    extra: true,
+    fields: [
+      { key: "peso", label: "Peso", kind: "number", unit: "kg", min: 20, max: 400 },
+      { key: "altura", label: "Altura", kind: "number", unit: "cm", min: 100, max: 230 },
+      { key: "gordura_distribuicao", label: "Distribuição de gordura", kind: "scale", options: [
+        { v: "androide", label: "Androide (maçã)", hint: "Mais na barriga", art: "body-android" },
+        { v: "ginoide", label: "Ginoide (pera)", hint: "Mais no quadril e coxas", art: "body-gynoid" },
+      ] },
+      { key: "cintura", label: "Cintura", kind: "number", unit: "cm", min: 30, max: 250 },
+      { key: "quadril", label: "Quadril", kind: "number", unit: "cm", min: 40, max: 250 },
+      { key: "abdome", label: "Abdome (umbigo)", kind: "number", unit: "cm", min: 30, max: 250 },
+      { key: "braco", label: "Braço", kind: "number", unit: "cm", min: 10, max: 80 },
+      { key: "coxa", label: "Coxa", kind: "number", unit: "cm", min: 20, max: 120 },
+      { key: "celulite_grau", label: "Grau de celulite", kind: "scale", options: [
+        { v: "1", label: "Grau 1", hint: "Só aparece ao apertar", art: "cel-1" },
+        { v: "2", label: "Grau 2", hint: "Aparece em pé", art: "cel-2" },
+        { v: "3", label: "Grau 3", hint: "Em pé e deitada", art: "cel-3" },
+        { v: "4", label: "Grau 4", hint: "Nódulos e dor ao toque", art: "cel-4" },
+      ] },
+      { key: "estrias", label: "Estrias", kind: "scale", multi: true, options: [
+        { v: "rubra", label: "Rubras", hint: "Recentes, avermelhadas", swatch: "#e7a3a8" },
+        { v: "alba", label: "Albas", hint: "Antigas, esbranquiçadas", swatch: "#f2ebe4" },
+      ] },
+      { key: "flacidez", label: "Flacidez", kind: "scale", options: [{ v: "leve", label: "Leve" }, { v: "moderada", label: "Moderada" }, { v: "grave", label: "Grave" }] },
+      { key: "diastase", label: "Teste de diástase abdominal", kind: "scale", options: [{ v: "negativo", label: "Negativo" }, { v: "positivo", label: "Positivo", hint: "Afastamento do músculo do abdome" }] },
+      { key: "obs_corporal", label: "Observações da avaliação corporal", kind: "text", long: true },
+    ],
+  },
+  {
+    title: "Ficha capilar",
+    extra: true,
+    fields: [
+      { key: "ludwig", label: "Queda feminina (Ludwig)", kind: "scale", options: [
+        { v: "I", label: "Grau I", hint: "Risca do meio mais aberta", art: "hair-1" },
+        { v: "II", label: "Grau II", hint: "Topo bem mais ralo", art: "hair-2" },
+        { v: "III", label: "Grau III", hint: "Topo quase sem fios", art: "hair-3" },
+      ] },
+      { key: "norwood", label: "Queda masculina (Norwood)", kind: "select", options: ["", "1: sem entradas", "2: entradas leves", "3: entradas marcadas", "4: entradas e coroa", "5: coroa maior", "6: topo aberto", "7: só laterais e nuca"] },
+      { key: "couro_cabeludo", label: "Couro cabeludo", kind: "select", options: ["", "Normal", "Oleoso", "Seco", "Com caspa", "Sensível / irritado"] },
+      { key: "tipo_fio", label: "Tipo de fio", kind: "select", options: ["", "Liso", "Ondulado", "Cacheado", "Crespo"] },
+      { key: "queda_tempo", label: "Há quanto tempo nota a queda", kind: "text" },
+      { key: "quimica", label: "Usa química (progressiva, coloração, descoloração)", kind: "flag" },
+      { key: "obs_capilar", label: "Observações da avaliação capilar", kind: "text", long: true },
+    ],
+  },
+  {
+    title: "Ficha de depilação a laser",
+    extra: true,
+    fields: [
+      { key: "cor_pelo", label: "Cor do pelo", kind: "scale", options: [
+        { v: "preto", label: "Preto", swatch: "#1f1a17" },
+        { v: "castanho", label: "Castanho", swatch: "#5b3a24" },
+        { v: "ruivo", label: "Ruivo", swatch: "#b5532a" },
+        { v: "loiro", label: "Loiro", swatch: "#d9b46a" },
+        { v: "branco", label: "Branco / grisalho", swatch: "#e5e7eb" },
+      ] },
+      { key: "espessura_pelo", label: "Espessura do pelo", kind: "scale", options: [{ v: "fino", label: "Fino" }, { v: "medio", label: "Médio" }, { v: "grosso", label: "Grosso" }] },
+      { key: "areas_laser", label: "Áreas a tratar", kind: "text", placeholder: "Axilas, virilha, buço…" },
+      { key: "bronzeado", label: "Tomou sol ou bronzeou nos últimos 15 dias", kind: "flag", alert: true },
+      { key: "obs_laser", label: "Observações", kind: "text", long: true },
+    ],
+  },
 ];
+
+// ── Contas da ficha corporal ──────────────────────────────────────────
+const num = (v: unknown) => (typeof v === "string" && v.trim() ? Number(v.replace(",", ".")) : NaN);
+/** IMC com a faixa da OMS; null se faltar peso ou altura. */
+export function bmiOf(a: Anamnesis): { value: number; label: string } | null {
+  const kg = num(a.peso), cm = num(a.altura);
+  if (!(kg > 0) || !(cm > 0)) return null;
+  const value = kg / (cm / 100) ** 2;
+  const label = value < 18.5 ? "Abaixo do peso" : value < 25 ? "Peso adequado" : value < 30 ? "Sobrepeso"
+    : value < 35 ? "Obesidade grau I" : value < 40 ? "Obesidade grau II" : "Obesidade grau III";
+  return { value: Math.round(value * 10) / 10, label };
+}
+/** Relação cintura-quadril; o risco depende do sexo (OMS). */
+export function waistHipOf(a: Anamnesis, gender?: string | null): { value: number; risk: string } | null {
+  const w = num(a.cintura), h = num(a.quadril);
+  if (!(w > 0) || !(h > 0)) return null;
+  const value = Math.round((w / h) * 100) / 100;
+  const limit = gender === "M" ? 0.9 : 0.85;
+  return { value, risk: value > limit ? "Risco aumentado" : "Dentro do esperado" };
+}
+/** Código de Baumann (ex.: OSPW) quando os 4 eixos foram marcados. */
+export function baumannOf(a: Anamnesis): string | null {
+  const code = ["baumann_o", "baumann_s", "baumann_p", "baumann_w"].map((k) => (typeof a[k] === "string" ? a[k] : "")).join("");
+  return code.length === 4 ? code : null;
+}
 
 export type Anamnesis = Record<string, string | boolean>;
 
@@ -102,7 +258,15 @@ export function cleanAnamnesis(raw: unknown): Anamnesis {
   for (const [k, f] of KNOWN) {
     const v = src[k];
     if (f.kind === "flag") { if (v === true) out[k] = true; }
-    else if (typeof v === "string" && v.trim()) {
+    else if (f.kind === "scale") {
+      if (typeof v !== "string") continue;
+      const ok = new Set(f.options.map((o) => o.v));
+      const picked = [...new Set(v.split("|").filter((x) => ok.has(x)))];
+      if (picked.length) out[k] = f.multi ? picked.join("|") : picked[0];
+    } else if (f.kind === "number") {
+      const n = num(v);
+      if (Number.isFinite(n) && n >= f.min && n <= f.max) out[k] = String(Math.round(n * 10) / 10);
+    } else if (typeof v === "string" && v.trim()) {
       if (f.kind === "select" && !f.options.includes(v)) continue;
       out[k] = v.trim().slice(0, 2000);
     }
