@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar as CalIcon, ArrowLeft2, ArrowRight2, Filter, ArrowDown2, Add,
 } from "iconsax-reactjs";
-import { Bell, X, Repeat, MoreVertical, Pencil, Trash2, CalendarClock, Plus, UserPlus, Stethoscope } from "lucide-react";
+import { Bell, X, Repeat, MoreVertical, Pencil, Trash2, CalendarClock, Plus, UserPlus, Stethoscope, CircleHelp } from "lucide-react";
 import { type LeadPick,
   doctors as seedDoctors, patients as seedPatients, PROCEDURES as seedProcedures,
   STATUS_META, DAY_START, DAY_END, fmtHour, iso, addDays, seedAppointments,
@@ -24,6 +24,7 @@ import {
 import { ProfessionalUpgradeCard } from "@/components/billing/upgrade-card";
 import type { PlanKey } from "@/lib/plans";
 import { useSegText } from "@/components/i18n/provider";
+import { TourDone, TourTip, markTourSeen, tourSeen, useTourText } from "@/components/schedule/agenda-tour";
 
 const ROW_H = 76;
 const HOURS = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i);
@@ -154,6 +155,19 @@ export function ScheduleBoard({
     setModal({ date: iso(new Date()), ...(onlyDoctorId ? { doctorId: onlyDoctorId } : {}), ...request.draft });
   }, [request, onlyDoctorId]);
 
+  // Tutorial "como agendar": 1 = escolher o horário; 2 = formulário aberto
+  // (o próprio formulário mostra os passos 2 e 3).
+  const [tour, setTour] = useState<0 | 1 | 2>(0);
+  const [tourFinished, setTourFinished] = useState(false);
+  const tt = useTourText();
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura única do localStorage na montagem
+    if (!tourSeen()) setTour(1);
+  }, []);
+  const skipTour = () => { markTourSeen(); setTour(0); };
+  const openNew = (draft: Partial<ApptDraft>) => { setModal(draft); if (tour === 1) setTour(2); };
+  const closeModal = () => { setModal(null); if (tour === 2) setTour(1); };
+
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(t);
@@ -171,6 +185,20 @@ export function ScheduleBoard({
       && (!onlyDoctorId || a.doctorId === onlyDoctorId)),
     [appts, procFilter, docFilter, onlyDoctorId],
   );
+
+  // Horário sugerido no passo 1: a hora atual (se for hoje) ou o primeiro
+  // horário livre do dia, na primeira coluna visível.
+  const tourSlot = (() => {
+    if (tour !== 1 || tab !== "cal" || view === "month" || docs.length === 0) return null;
+    const date = iso(cursor);
+    const colKey = view === "day" ? visibleDoctors[0]?.id : date;
+    if (!colKey) return null;
+    const docId = view === "day" ? colKey : null;
+    const from = date === iso(now) ? clamp(now.getHours(), DAY_START, DAY_END - 1) : DAY_START;
+    const busy = (h: number) => filtered.some((a) => a.date === date && (!docId || a.doctorId === docId) && a.start < h + 1 && a.end > h);
+    for (let h = from; h < DAY_END; h++) if (!busy(h)) return { colKey, hour: h };
+    return { colKey, hour: from };
+  })();
 
   // ------- CRUD agendamentos -------
   // Envia um agendamento ao banco (cria ou atualiza pelo id).
@@ -209,6 +237,7 @@ export function ScheduleBoard({
       );
     }
     setModal(null);
+    if (tour === 2 && !d.id) { markTourSeen(); setTour(0); setTourFinished(true); }
   };
   const setStatus = (id: string, s: Status) => {
     const before = appts;
@@ -330,9 +359,16 @@ export function ScheduleBoard({
       <div className="flex flex-wrap items-center gap-x-6 border-b px-4 sm:px-6">
         <button onClick={() => setTab("cal")} className={cn("border-b-2 py-4 text-sm font-semibold", tab === "cal" ? "border-emerald-500 text-emerald-600" : "border-transparent text-slate-400")}>Calendário</button>
         <button onClick={() => setTab("hist")} className={cn("border-b-2 py-4 text-sm font-medium", tab === "hist" ? "border-emerald-500 text-emerald-600" : "border-transparent text-slate-400")}>Histórico</button>
-        <button onClick={() => setModal({ date: iso(cursor) })} className="my-2 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 sm:ml-auto sm:w-auto px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600">
-          <Add size={18} color="#fff" /> Novo agendamento
-        </button>
+        <div className="my-2 flex w-full gap-2 sm:ml-auto sm:w-auto">
+          {docs.length > 0 && (
+            <button onClick={() => { setTab("cal"); if (view === "month") setView("day"); setTour(1); }} className="flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50">
+              <CircleHelp className="h-4 w-4" /> {tt.replay}
+            </button>
+          )}
+          <button onClick={() => openNew({ date: iso(cursor) })} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 sm:flex-none">
+            <Add size={18} color="#fff" /> Novo agendamento
+          </button>
+        </div>
       </div>
 
       {tab === "hist" ? (
@@ -417,7 +453,9 @@ export function ScheduleBoard({
               now={now}
               onOpen={setSelectedId}
               onMove={moveAppt}
-              onCreate={(colKey, time) => setModal(view === "day"
+              tourSlot={tourSlot}
+              onSkipTour={skipTour}
+              onCreate={(colKey, time) => openNew(view === "day"
                 ? { doctorId: colKey, date: iso(cursor), start: time }
                 : { doctorId: docFilter === "all" ? docs[0]?.id : docFilter, date: colKey, start: time })}
             />
@@ -447,8 +485,9 @@ export function ScheduleBoard({
           procedures={procs}
           patients={demo ? seedPatients : extraPatients.filter((p) => !p.id.startsWith("nome:"))}
           leads={leads}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
           onSave={saveDraft}
+          tour={tour === 2 && !modal.id ? { onSkip: skipTour } : undefined}
           onDelete={modal.id ? () => deleteAppt(modal.id!) : undefined}
           onAddDoctor={canManage ? addDoctor : undefined}
           onDeleteDoctor={canManage ? deleteDoctor : undefined}
@@ -457,6 +496,7 @@ export function ScheduleBoard({
           onDeleteProcedure={canManage ? deleteProcedure : undefined}
         />
       )}
+      {tourFinished && <TourDone onClose={() => setTourFinished(false)} />}
     </div>
   );
 }
@@ -464,8 +504,10 @@ export function ScheduleBoard({
 /* ============================ TIME GRID (Dia / Semana) ============================ */
 
 function TimeGrid({
-  view, cursor, doctors: docs, appts, patientOf, procColorOf, now, onOpen, onMove, onCreate,
+  view, cursor, doctors: docs, appts, patientOf, procColorOf, now, onOpen, onMove, onCreate, tourSlot, onSkipTour,
 }: {
+  tourSlot?: { colKey: string; hour: number } | null;
+  onSkipTour?: () => void;
   view: "day" | "week";
   cursor: Date;
   doctors: Doctor[];
@@ -480,6 +522,16 @@ function TimeGrid({
   const bodyRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; startX: number; startY: number; dur: number; moved: boolean } | null>(null);
   const [ghost, setGhost] = useState<{ x: number; y: number; appt: Appt; time: number } | null>(null);
+  const tt = useTourText();
+  const tourRef = useRef<HTMLDivElement>(null);
+  const tourKey = tourSlot ? `${tourSlot.colKey}@${tourSlot.hour}` : "";
+  // Leva o horário sugerido para o meio da tela.
+  useEffect(() => {
+    if (!tourKey) return;
+    // espera a tela assentar (avisos do topo, fontes) antes de rolar
+    const id = setTimeout(() => tourRef.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" }), 350);
+    return () => clearTimeout(id);
+  }, [tourKey]);
 
   const weekStart = startOfWeek(cursor);
   const columns = view === "day"
@@ -543,6 +595,23 @@ function TimeGrid({
                     onClick={() => onCreate(c.key, h)}
                   />
                 ))}
+                {tourSlot && tourSlot.colKey === c.key && (() => {
+                  const colIdx = columns.findIndex((x) => x.key === c.key);
+                  const right = colIdx > 0 && colIdx >= columns.length / 2;
+                  const above = tourSlot.hour >= DAY_END - 3;
+                  return (
+                    <div ref={tourRef} className="absolute inset-x-1 z-20" style={{ top: (tourSlot.hour - DAY_START) * ROW_H + 4, height: ROW_H - 8 }}>
+                      <span aria-hidden className="absolute inset-0 animate-ping rounded-lg bg-emerald-300/30 [animation-duration:1.8s]" />
+                      <button type="button" onClick={() => onCreate(c.key, tourSlot.hour)}
+                        className="relative flex h-full w-full items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-50 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
+                        <Plus className="h-4 w-4" /> {tt.slot}
+                      </button>
+                      <TourTip step={1} title={tt.s1.title} body={tt.s1.body} onSkip={() => onSkipTour?.()}
+                        arrow={above ? "bottom" : "top"}
+                        className={cn("absolute max-w-[calc(100vw-7.5rem)]", above ? "bottom-full mb-3" : "top-full mt-3", right ? "right-0" : "left-0")} />
+                    </div>
+                  );
+                })()}
                 {appts.filter((a) => inCol(a, c.key)).map((a) => {
                   const color = procColorOf(a.procedure);
                   const patient = patientOf(a.patientId);

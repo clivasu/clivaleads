@@ -5,6 +5,7 @@ import { X, Plus, Trash2, Settings2, UserRound, Sparkles, AlertTriangle, Pencil,
 import type { Appt, Doctor, LeadPick, Patient, Procedure, Status } from "@/lib/demo-schedule";
 import { patients as demoPatients, STATUS_META, DAY_START, DAY_END, fmtHour, PROC_COLORS } from "@/lib/demo-schedule";
 import { useSegText } from "@/components/i18n/provider";
+import { TourTip, useTourText } from "@/components/schedule/agenda-tour";
 
 export interface ApptDraft {
   id?: string;
@@ -28,8 +29,9 @@ for (let h = DAY_START; h < DAY_END; h += 0.5) slots.push(h);
 
 export function AppointmentModal({
   initial, doctors, procedures, patients = demoPatients, leads = [], onClose, onSave, onDelete,
-  onAddDoctor, onDeleteDoctor, onRenameDoctor, onAddProcedure, onDeleteProcedure,
+  onAddDoctor, onDeleteDoctor, onRenameDoctor, onAddProcedure, onDeleteProcedure, tour,
 }: {
+  tour?: { onSkip: () => void }; // tutorial da agenda: passos 2 e 3
   patients?: Patient[];
   leads?: LeadPick[];
   initial: Partial<ApptDraft> & { id?: string };
@@ -61,6 +63,7 @@ export function AppointmentModal({
     phone: initial.phone,
   });
   const [pickOpen, setPickOpen] = useState(false);
+  const [nameDone, setNameDone] = useState(false);
   const term = d.patientName.trim().toLowerCase();
   const digits = term.replace(/\D/g, "");
   const match = (name: string, phone: string) => !term || name.toLowerCase().includes(term) || (digits.length >= 3 && phone.includes(digits));
@@ -82,10 +85,12 @@ export function AppointmentModal({
       isReturn: false,
     }));
     setPickOpen(false);
+    setNameDone(true);
   };
   const pickPatient = (p: Patient) => {
     setD((prev) => ({ ...prev, patientName: p.name, phone: p.phone, patientId: p.id, leadId: undefined, isReturn: true }));
     setPickOpen(false);
+    setNameDone(true);
   };
   const set = (p: Partial<ApptDraft>) => setD((prev) => ({ ...prev, ...p }));
   const isEdit = Boolean(initial.id);
@@ -101,6 +106,12 @@ export function AppointmentModal({
     if (procedures.length && !procedures.some((x) => x.name === d.procedure)) setD((p) => ({ ...p, procedure: procedures[procedures.length - 1].name }));
   }, [procedures, d.procedure]);
   const ready = Boolean(d.patientName.trim()) && doctors.some((x) => x.id === d.doctorId) && procedures.some((x) => x.name === d.procedure);
+  // Tutorial: passo 2 até ter nome e procedimento; depois passo 3 (Agendar).
+  const tt = useTourText();
+  // (só depois de escolher o paciente ou sair do campo, para o aviso não
+  // trocar enquanto a pessoa digita)
+  const tourStep = tour ? (ready && nameDone ? 3 : 2) : 0;
+  const tip = tourStep === 2 ? tt.s2 : tt.s3;
   const [newDoc, setNewDoc] = useState("");
   const [editDoc, setEditDoc] = useState<{ id: string; name: string } | null>(null);
   const saveDocName = () => {
@@ -125,20 +136,25 @@ export function AppointmentModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4" onClick={onClose}>
-      <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        {tourStep > 0 && (
+          <TourTip step={tourStep as 2 | 3} title={tip.title} body={tip.body} onSkip={tour!.onSkip} arrow="left"
+            className={`absolute left-full ml-5 hidden xl:block ${tourStep === 2 ? "top-24" : "bottom-3"}`} />
+        )}
         <div className="flex items-center justify-between border-b px-5 py-4">
           <h2 className="text-lg font-bold text-slate-900">{isEdit ? "Editar agendamento" : "Novo agendamento"}</h2>
           <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
         </div>
 
         <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
+          {tourStep === 2 && <TourTip step={2} title={tip.title} body={tip.body} onSkip={tour!.onSkip} className="mb-4 w-full xl:hidden" />}
           <div className="relative mb-3">
             <span className="mb-1 block text-xs font-medium text-slate-500">{w("Paciente")}</span>
             <input
-              className={inputCls}
+              className={`${inputCls}${tourStep === 2 && !d.patientName.trim() ? " border-emerald-400 ring-4 ring-emerald-100" : ""}`}
               value={d.patientName}
               onFocus={() => setPickOpen(true)}
-              onBlur={() => setTimeout(() => setPickOpen(false), 150)}
+              onBlur={(e) => { const has = Boolean(e.target.value.trim()); setTimeout(() => { setPickOpen(false); if (has) setNameDone(true); }, 150); }}
               onChange={(e) => { set({ patientName: e.target.value, patientId: undefined, leadId: undefined }); setPickOpen(true); }}
               placeholder={w("Buscar paciente ou lead (nome ou telefone)")}
               role="combobox" aria-expanded={pickOpen} aria-controls="appt-patient-list" aria-autocomplete="list"
@@ -309,6 +325,7 @@ export function AppointmentModal({
           </label>
         </div>
 
+        {tourStep === 3 && <div className="px-4 pt-3 xl:hidden"><TourTip step={3} title={tip.title} body={tip.body} onSkip={tour!.onSkip} className="w-full" /></div>}
         <div className="flex items-center justify-between gap-2 border-t p-4">
           {isEdit && onDelete ? (
             <button onClick={onDelete} className="rounded-lg border border-rose-200 px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50">Excluir</button>
@@ -318,7 +335,7 @@ export function AppointmentModal({
             <button
               onClick={() => ready && onSave(d)}
               disabled={!ready}
-              className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-40"
+              className={`rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-40${tourStep === 3 ? " ring-4 ring-emerald-200" : ""}`}
             >
               {isEdit ? "Salvar" : "Agendar"}
             </button>

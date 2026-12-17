@@ -31,3 +31,8 @@ export function useI18n() {
   if (!v) throw new Error("useI18n precisa estar dentro de <I18nProvider>.");
   return { ...v, tag: LOCALE_TAG[v.locale] ?? LOCALE_TAG[DEFAULT_LOCALE] };
 }
+
+// Língua sem exigir o provider (a área da equipe não tem): cai no padrão.
+export function useLocaleSafe(): Locale {
+  return useContext(Ctx)?.locale ?? DEFAULT_LOCALE;
+}
