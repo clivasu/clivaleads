@@ -170,7 +170,7 @@ export function Footer() {
           </div>
         ))}
       </div>
-      <div className="border-t border-white/80 py-6 text-center font-spec text-[11px] text-ink-mute">© {new Date().getFullYear()} Cliva. {ft.rights}<CookiesLink className="ml-3 underline-offset-2 hover:text-ink hover:underline" /></div>
+      <div className="border-t border-white/80 py-6 text-center font-spec text-[11px] text-ink-mute">© {new Date().getFullYear()} Cliva. {ft.rights}<CookiesLink lang={lang} className="ml-3 underline-offset-2 hover:text-ink hover:underline" /></div>
     </footer>
   );
 }

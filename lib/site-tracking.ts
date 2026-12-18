@@ -8,15 +8,34 @@
 //   antes da resposta ficam esperando; "Recusar" descarta.
 // - Nunca envia nome, e-mail, telefone nem dados de pacientes. Só o nome do
 //   evento, o plano e o valor.
+// - Pixel da Meta e DN.IA valem só nas páginas em português (site, /beleza,
+//   login e planos em PT). Inglês e espanhol ficam sem eles.
+
+// Pixel da Meta dos anúncios da Cliva no Brasil (o número é público).
+const META_PIXEL_PT = "1515365123861466";
+// DN.IA (jornada de compra): conta a visita com as UTMs. Chave pública do
+// produto Cliva no DN.IA; não é senha nem dá acesso a nada.
+const DNIA = {
+  key: "8ed35dd2-6d75-4755-9dda-9f527184efba",
+  url: "https://zvbbzpgfqtosocgesncx.supabase.co/functions/v1/track-visit",
+};
 
 export const SITE_IDS = {
   ga4: process.env.NEXT_PUBLIC_GA4_ID ?? "",                       // G-XXXXXXX
-  meta: process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "",               // só números
+  meta: process.env.NEXT_PUBLIC_META_PIXEL_ID || META_PIXEL_PT,    // só números
   ads: process.env.NEXT_PUBLIC_GOOGLE_ADS_ID ?? "",                // AW-XXXXXXX
   adsSignup: process.env.NEXT_PUBLIC_GOOGLE_ADS_SIGNUP_LABEL ?? "",   // rótulo da conversão "criou conta"
   adsPurchase: process.env.NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_LABEL ?? "", // rótulo da conversão "assinou"
 };
 export const trackingOn = Boolean(SITE_IDS.ga4 || SITE_IDS.meta || SITE_IDS.ads);
+
+// Idioma da tela aberta (o componente SiteTracking avisa). Meta e DN.IA só em PT.
+export type SiteLang = "pt" | "en" | "es";
+let lang: SiteLang = "pt";
+export function setSiteLang(l: SiteLang) { lang = l; }
+const pt = () => lang === "pt";
+// Tem algo para medir nesta língua? (sem nada, nem o aviso de cookies aparece)
+export const trackingOnFor = (l: SiteLang) => Boolean(SITE_IDS.ga4 || SITE_IDS.ads || (l === "pt" && SITE_IDS.meta));
 
 export type Consent = "granted" | "denied";
 export type SiteEvent =
@@ -50,7 +69,7 @@ export function saveConsent(c: Consent) {
 let memo: Consent | null = null;
 const consent = () => memo ?? (memo = readConsent());
 
-let loaded = false;
+let googleLoaded = false;
 const queue: SiteEvent[] = [];
 
 function addScript(src: string) {
@@ -62,32 +81,72 @@ function addScript(src: string) {
   document.head.appendChild(s);
 }
 
-function load() {
-  if (loaded || !trackingOn) return;
-  loaded = true;
+function loadGoogle() {
+  if (googleLoaded) return;
+  googleLoaded = true;
   const w = win();
   const gid = SITE_IDS.ga4 || SITE_IDS.ads;
-  if (gid) {
-    w.dataLayer = w.dataLayer || [];
-    w.gtag = w.gtag || function gtag(...args: unknown[]) { w.dataLayer!.push(args); };
-    w.gtag("js", new Date());
-    if (SITE_IDS.ga4) w.gtag("config", SITE_IDS.ga4, { send_page_view: false });
-    if (SITE_IDS.ads) w.gtag("config", SITE_IDS.ads);
-    addScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gid)}`);
-  }
-  if (SITE_IDS.meta && !w.fbq) {
-    const n = function (...args: unknown[]) {
-      const f = n as Fbq;
-      if (f.callMethod) f.callMethod(...args); else f.queue!.push(args);
-    } as Fbq;
-    Object.assign(n, { push: n, loaded: true, version: "2.0", queue: [] });
-    w.fbq = n;
-    w._fbq = n;
-    addScript("https://connect.facebook.net/en_US/fbevents.js");
-    // não lê campos nem botões da página
-    w.fbq("set", "autoConfig", false, SITE_IDS.meta);
-    w.fbq("init", SITE_IDS.meta);
-  }
+  if (!gid) return;
+  w.dataLayer = w.dataLayer || [];
+  w.gtag = w.gtag || function gtag(...args: unknown[]) { w.dataLayer!.push(args); };
+  w.gtag("js", new Date());
+  if (SITE_IDS.ga4) w.gtag("config", SITE_IDS.ga4, { send_page_view: false });
+  if (SITE_IDS.ads) w.gtag("config", SITE_IDS.ads);
+  addScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gid)}`);
+}
+
+// Pixel da Meta: carrega só numa tela em português.
+function loadMeta(): boolean {
+  if (!SITE_IDS.meta || !pt()) return false;
+  const w = win();
+  if (w.fbq) return true;
+  const n = function (...args: unknown[]) {
+    const f = n as Fbq;
+    if (f.callMethod) f.callMethod(...args); else f.queue!.push(args);
+  } as Fbq;
+  Object.assign(n, { push: n, loaded: true, version: "2.0", queue: [] });
+  w.fbq = n;
+  w._fbq = n;
+  addScript("https://connect.facebook.net/en_US/fbevents.js");
+  // não lê campos nem botões da página
+  w.fbq("set", "autoConfig", false, SITE_IDS.meta);
+  w.fbq("init", SITE_IDS.meta);
+  return true;
+}
+
+function load() {
+  if (!trackingOn) return;
+  loadGoogle();
+  loadMeta();
+}
+
+// DN.IA: visita com UTMs (mesmo formato do código do DN.IA, sem decorar links
+// de checkout, porque a assinatura da Cliva não passa por Eduzz/Kiwify).
+const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
+function dniaView() {
+  if (!pt()) return;
+  try {
+    const now = Date.now();
+    const get = (k: string) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+    const put = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem armazenamento */ } };
+    const cookie = (n: string) => { const m = document.cookie.match(new RegExp(`(^|;)\\s*${n}=([^;]+)`)); return m ? decodeURIComponent(m[2]) : null; };
+    let vid: unknown = get("dnv_id") || cookie("dnv_id");
+    if (typeof vid !== "string" || !/^dnv_[a-z0-9]{8,40}$/i.test(vid)) vid = `dnv_${Math.random().toString(36).slice(2, 10)}${now.toString(36)}`;
+    put("dnv_id", vid);
+    try { document.cookie = `dnv_id=${vid};path=/;max-age=${180 * 86400};SameSite=Lax`; } catch { /* sem cookie */ }
+    const q = new URLSearchParams(location.search);
+    const utm: Record<string, string> = {};
+    for (const k of UTM) { const v = q.get(k); if (v) utm[k] = v.slice(0, 200); }
+    const has = Object.keys(utm).length > 0;
+    if (has) { put("dnv_last", { u: utm, t: now }); if (!get("dnv_first")) put("dnv_first", { u: utm, t: now }); }
+    const body = JSON.stringify({
+      k: DNIA.key, v: vid, e: "view",
+      p: location.href.split("#")[0].slice(0, 500), r: (document.referrer || "").slice(0, 500),
+      utm, fbclid: q.get("fbclid"),
+    });
+    if (navigator.sendBeacon) navigator.sendBeacon(DNIA.url, new Blob([body], { type: "text/plain" }));
+    else void fetch(DNIA.url, { method: "POST", body, keepalive: true, headers: { "Content-Type": "text/plain" } }).catch(() => {});
+  } catch { /* rastreamento nunca quebra a página */ }
 }
 
 // Visita da página (chamado a cada tela do site, também nas trocas sem recarregar).
@@ -96,13 +155,14 @@ export function pageview() {
   load();
   const w = win();
   if (SITE_IDS.ga4) w.gtag?.("event", "page_view", { page_location: location.origin + location.pathname, page_title: document.title });
-  if (SITE_IDS.meta) w.fbq?.("track", "PageView");
+  if (loadMeta()) w.fbq?.("track", "PageView");
+  dniaView();
 }
 
 function send(e: SiteEvent) {
   const w = win();
   const g = (...a: unknown[]) => w.gtag?.(...a);
-  const f = (...a: unknown[]) => w.fbq?.(...a);
+  const f = (...a: unknown[]) => { if (loadMeta()) w.fbq?.(...a); };
   const ads = (label: string, extra: Record<string, unknown> = {}) => {
     if (SITE_IDS.ads && label) g("event", "conversion", { send_to: `${SITE_IDS.ads}/${label}`, ...extra });
   };
@@ -146,7 +206,7 @@ function once(key: string): boolean {
 }
 
 export function track(e: SiteEvent) {
-  if (!trackingOn) return;
+  if (!trackingOnFor(lang)) return;
   const c = consent();
   if (c === "denied") return;
   const key = e.name === "subscribe" ? `subscribe:${e.id}` : e.name === "sign_up" ? "sign_up" : e.name;

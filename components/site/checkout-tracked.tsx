@@ -16,5 +16,5 @@ export function CheckoutTracked() {
   const currency = (q.get("moeda") ?? "brl").toUpperCase().slice(0, 3);
   const id = (q.get("sid") ?? "").slice(0, 120);
   if (!plan || !id || !Number.isFinite(value) || value <= 0) return null;
-  return <SiteTracking lang={locale} events={[{ name: "subscribe", id, plan, value, currency, trial: q.get("teste") === "1" }]} />;
+  return <SiteTracking lang={locale} pageView={false} events={[{ name: "subscribe", id, plan, value, currency, trial: q.get("teste") === "1" }]} />;
 }

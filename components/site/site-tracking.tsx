@@ -2,24 +2,28 @@
 
 import { useEffect, useState } from "react";
 import {
-  CONSENT_EVENT, OPEN_CONSENT_EVENT, pageview, readConsent, saveConsent, track, trackingOn,
-  type Consent, type SiteEvent,
+  CONSENT_EVENT, OPEN_CONSENT_EVENT, pageview, readConsent, saveConsent, setSiteLang, track, trackingOnFor,
+  type Consent, type SiteEvent, type SiteLang,
 } from "@/lib/site-tracking";
 
 // Aviso de cookies + rastreamento do site da Cliva (veja lib/site-tracking.ts).
 // Vai só nas telas públicas (site, login, planos) e no retorno do pagamento:
 // nunca dentro do painel da clínica.
 
-type Lang = "pt" | "en" | "es";
+type Lang = SiteLang;
 const TEXT: Record<Lang, { body: string; accept: string; decline: string; label: string }> = {
   pt: { body: "Usamos cookies para medir as visitas e melhorar nossos anúncios. Nada é ativado sem o seu ok.", accept: "Aceitar", decline: "Recusar", label: "Aviso de cookies" },
   en: { body: "We use cookies to measure visits and improve our ads. Nothing is turned on without your OK.", accept: "Accept", decline: "Decline", label: "Cookie notice" },
   es: { body: "Usamos cookies para medir las visitas y mejorar nuestros anuncios. Nada se activa sin tu permiso.", accept: "Aceptar", decline: "Rechazar", label: "Aviso de cookies" },
 };
 
-export function SiteTracking({ lang = "pt", watchPlans = false, events = [] }: { lang?: Lang; watchPlans?: boolean; events?: SiteEvent[] }) {
+// pageView=false: só os eventos da tela, sem contar visita (volta do pagamento no painel).
+export function SiteTracking({ lang = "pt", watchPlans = false, events = [], pageView = true }: { lang?: Lang; watchPlans?: boolean; events?: SiteEvent[]; pageView?: boolean }) {
   const [choice, setChoice] = useState<Consent | null | "unknown">("unknown");
   const evKey = JSON.stringify(events);
+  const trackingOn = trackingOnFor(lang);
+  // antes dos efeitos abaixo: o pixel da Meta e o DN.IA olham a língua da tela
+  setSiteLang(lang);
 
   // resposta guardada + reabrir pelo link "Cookies" do rodapé
   useEffect(() => {
@@ -31,16 +35,16 @@ export function SiteTracking({ lang = "pt", watchPlans = false, events = [] }: {
     window.addEventListener(CONSENT_EVENT, onSet);
     window.addEventListener(OPEN_CONSENT_EVENT, onOpen);
     return () => { window.removeEventListener(CONSENT_EVENT, onSet); window.removeEventListener(OPEN_CONSENT_EVENT, onOpen); };
-  }, []);
+  }, [trackingOn]);
 
   // visita da página (espera o "Aceitar" se ainda não respondeu)
-  useEffect(() => { if (choice === "granted") pageview(); }, [choice]);
+  useEffect(() => { if (pageView && choice === "granted") pageview(); }, [choice, pageView]);
 
   // eventos desta tela (ficam esperando a resposta do aviso)
   useEffect(() => {
     if (!trackingOn) return;
     for (const e of JSON.parse(evKey) as SiteEvent[]) track(e);
-  }, [evKey]);
+  }, [evKey, trackingOn]);
 
   // "viu os planos": quando a seção #planos aparece na tela
   useEffect(() => {
@@ -52,7 +56,7 @@ export function SiteTracking({ lang = "pt", watchPlans = false, events = [] }: {
     }, { threshold: 0.25 });
     io.observe(el);
     return () => io.disconnect();
-  }, [watchPlans]);
+  }, [watchPlans, trackingOn]);
 
   if (!trackingOn || choice !== null) return null;
   const t = TEXT[lang] ?? TEXT.pt;
@@ -71,8 +75,8 @@ export function SiteTracking({ lang = "pt", watchPlans = false, events = [] }: {
 }
 
 // Link do rodapé para rever a escolha.
-export function CookiesLink({ className }: { className?: string }) {
-  if (!trackingOn) return null;
+export function CookiesLink({ className, lang = "pt" }: { className?: string; lang?: Lang }) {
+  if (!trackingOnFor(lang)) return null;
   return (
     <button type="button" className={className} onClick={() => window.dispatchEvent(new Event(OPEN_CONSENT_EVENT))}>
       Cookies
